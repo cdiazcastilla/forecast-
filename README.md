@@ -5,7 +5,7 @@ Plataforma web con un **globo 3D interactivo** que muestra el estado del tiempo 
 ## Qué incluye
 
 - **Globo 3D** (Three.js / globe.gl): Tierra con relieve, frontera de Colombia, ciudades, columnas 3D de lluvia pronosticada sobre todo el país (≈330 puntos) con línea de tiempo animada de 72 h.
-- **Capas en vivo**: imagen infrarroja del satélite **GOES-East** (NASA GIBS) con los topes nubosos, y lluvia **observada por estaciones del IDEAM** (datos abiertos, últimas 24 h).
+- **Capas en vivo**: imagen infrarroja del satélite **GOES-East** (NASA GIBS) con los topes nubosos, y **lluvia observada por satélite NASA GPM IMERG** (cada 30 min, ~10 km, últimas 24 h animadas). Los colores de la imagen se convierten de vuelta a mm/h con la paleta oficial de NASA, así que se ven los valores en el mapa y en tu ubicación.
 - **Clic en cualquier punto de Colombia** o búsqueda de cualquier municipio (geocodificación) para obtener su predicción.
 - **Dashboard**: condiciones actuales, anillo de probabilidad de lluvia en 24 h, próxima ventana de lluvia con rango de mm, totales hoy/mañana/7 días, lista de "¿cuándo lloverá?", gráficas de 72 h (probabilidad + mm con banda de incertidumbre), 16 días, comparación de modelos, temperatura/humedad y tabla de datos.
 
@@ -32,7 +32,7 @@ Si algún servicio no responde, la app degrada con elegancia (por ejemplo, a con
 |---|---|
 | [Open-Meteo](https://open-meteo.com) Forecast / Historical Forecast / Ensemble / Archive (ERA5) / Geocoding | modelos NWP, ensambles, entrenamiento |
 | [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) — GOES-East ABI banda 13 | nubes en tiempo casi real |
-| [datos.gov.co](https://www.datos.gov.co) — IDEAM precipitación | lluvia observada en estaciones |
+| [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) — GPM IMERG Early Run | lluvia observada por satélite (mm/h) |
 
 ## Ejecutar
 
@@ -52,7 +52,9 @@ El workflow `.github/workflows/deploy.yml` publica en **GitHub Pages** al hacer 
 src/
   main.js            orquestación de la UI
   style.css          estilos (glassmorphism oscuro)
-  data/api.js        acceso a Open-Meteo, IDEAM, GIBS
+  data/api.js        acceso a Open-Meteo y GIBS (GOES)
+  data/imerg.js      lluvia satelital NASA GPM IMERG (decodificación a mm/h)
+  ui/colors.js       rampa de color de lluvia
   data/cities.js     ciudades de Colombia
   ai/gbm.js          Gradient Boosting desde cero
   ai/model.js        variables, entrenamiento, validación, inferencia

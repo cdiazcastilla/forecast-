@@ -46,7 +46,7 @@
       <div class="map-controls">
         <div class="seg" id="layer-seg">
           <button data-layer="forecast" class="on">Pronóstico</button>
-          <button data-layer="observed">Observado IDEAM</button>
+          <button data-layer="observed">Observado satélite</button>
           <button data-layer="none">Ninguno</button>
         </div>
         <label class="toggle"><input type="checkbox" id="clouds" checked /><span></span>Nubes GOES</label>
@@ -56,7 +56,7 @@
           <div class="time-label"><b id="time-label">--</b><small id="time-mode">acumulado 3 h</small></div>
         </div>
         <div class="legend">
-          <span>mm</span>
+          <span id="legend-unit">mm</span>
           <i class="lg-bar"></i>
           <span class="lg-ticks"><em>0</em><em>1</em><em>3</em><em>8</em><em>20</em><em>40+</em></span>
         </div>
@@ -82,6 +82,7 @@
             <div><small>Nubosidad</small><b id="now-cloud">--</b></div>
             <div><small>Punto rocío</small><b id="now-dew">--</b></div>
           </div>
+          <div class="sat-obs" id="sat-obs"><span class="dim">Consultando satélite NASA…</span></div>
         </section>
 
         <section class="card glass hero" id="next-card">

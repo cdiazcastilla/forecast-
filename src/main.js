@@ -2,11 +2,12 @@ import './style.css';
 import { createGlobe } from './ui/globe.js';
 import { hourlyChart, dailyChart, modelsChart, tempChart, hbars } from './ui/charts.js';
 import { CITIES, DEFAULT_CITY, COLOMBIA_BBOX } from './data/cities.js';
-import { fetchOverview, fetchGrid, fetchIdeamObserved, geocode, MODEL_LABELS } from './data/api.js';
+import { fetchOverview, fetchGrid, geocode, MODEL_LABELS } from './data/api.js';
+import { latestFrame, frameAt, valueAt, cellMean } from './data/imerg.js';
 import { intensityLabel } from './ai/model.js';
 
 const $ = (id) => document.getElementById(id);
-const state = { loc: null, overview: null, result: null, tab: 'hourly', grid: null, gridTimes: [], t: 0, layer: 'forecast', observed: null, reqId: 0 };
+const state = { loc: null, overview: null, result: null, tab: 'hourly', grid: null, gridTimes: [], t: 0, layer: 'forecast', imerg: null, imergFrame: null, imergErr: false, reqId: 0, slider: { forecast: 0, observed: 24 } };
 
 // ---------- utilidades ----------
 const WMO = {
@@ -82,6 +83,7 @@ async function selectLocation(loc, { fly = true } = {}) {
   location.hash = `${loc.lat.toFixed(4)},${loc.lng.toFixed(4)},${encodeURIComponent(loc.name)}`;
   $('loc-name').textContent = loc.dep ? `${loc.name} · ${loc.dep}` : loc.name;
   globe.setSelected(loc);
+  renderSatObs();
   if (fly) globe.flyTo(loc);
   resetAI();
   worker.postMessage({ id, lat: loc.lat, lng: loc.lng });
@@ -248,38 +250,98 @@ function renderGrid() {
   globe.showForecast(cells);
   const t = state.gridTimes[i];
   $('time-label').textContent = `${dayWord(t)} ${hh(t)}`;
-  $('time-mode').textContent = 'lluvia acumulada 3 h';
+  $('time-mode').textContent = 'pronóstico · lluvia acumulada 3 h';
 }
-$('time').addEventListener('input', renderGrid);
+
+// ---------- lluvia observada por satélite (NASA GPM IMERG) ----------
+const localKey = (d) => new Date(d.getTime() - 5 * 3600e3).toISOString().slice(0, 16);
+async function loadImerg() {
+  try {
+    state.imerg = await latestFrame();
+    state.imergErr = false;
+    renderSatObs();
+    if (state.layer === 'observed') renderObserved();
+  } catch (e) {
+    state.imergErr = true;
+    renderSatObs();
+    if (state.layer === 'observed') { toast('No se pudo cargar la lluvia satelital de la NASA en este momento.'); setLayer('forecast'); }
+  }
+}
+function renderSatObs() {
+  const el = $('sat-obs');
+  if (!el) return;
+  const f = state.imergFrame || state.imerg;
+  if (state.imergErr) { el.innerHTML = '<span class="dim">Satélite NASA no disponible ahora</span>'; return; }
+  if (!f || !state.loc) { el.innerHTML = '<span class="dim">Consultando satélite NASA…</span>'; return; }
+  const v = valueAt(state.imerg, state.loc.lat, state.loc.lng);
+  const ago = Math.round((Date.now() - state.imerg.time.getTime()) / 3600e3);
+  const k = localKey(state.imerg.time);
+  el.innerHTML = v === null
+    ? `<span>🛰️ Capa satelital lista (${hh(k)})</span>`
+    : `<span>🛰️ Satélite NASA (${hh(k)}, hace ~${ago} h)</span><b>${v < 0.1 ? 'sin lluvia' : v.toFixed(1) + ' mm/h'}</b>`;
+}
+let obsReq = 0;
+async function renderObserved() {
+  if (state.layer !== 'observed') return;
+  const latest = state.imerg;
+  if (!latest) { $('time-label').textContent = 'Cargando…'; $('time-mode').textContent = 'satélite NASA GPM IMERG'; return; }
+  const back = 24 - +$('time').value;
+  const req = ++obsReq;
+  $('time-mode').textContent = 'NASA GPM IMERG · mm/h observados';
+  const t = new Date(latest.time.getTime() - back * 3600e3);
+  $('time-label').textContent = `${dayWord(localKey(t))} ${hh(localKey(t))}`;
+  let f;
+  try { f = await frameAt(latest, back); } catch { if (req === obsReq) $('time-label').textContent += ' · sin dato'; return; }
+  if (req !== obsReq || state.layer !== 'observed') return;
+  state.imergFrame = f;
+  globe.setRainTexture(f.canvas);
+  if (f.decoded) {
+    const cells = [];
+    for (const g of globe.grid) {
+      const c = cellMean(f, g.lat, g.lng, 0.3);
+      if (c && c.max >= 0.1) cells.push({ lat: g.lat, lng: g.lng, v: c.mean, max: c.max });
+    }
+    globe.showObserved(cells);
+  } else globe.clearPoints();
+}
+
+$('time').addEventListener('input', () => {
+  state.slider[state.layer] = +$('time').value;
+  if (state.layer === 'observed') renderObserved(); else renderGrid();
+});
 let playH = null;
+function stopPlay() { clearInterval(playH); playH = null; $('play').textContent = '▶'; }
 $('play').onclick = () => {
-  if (playH) { clearInterval(playH); playH = null; $('play').textContent = '▶'; return; }
-  if (state.layer !== 'forecast') setLayer('forecast');
+  if (playH) return stopPlay();
+  if (state.layer === 'none') setLayer('forecast');
   $('play').textContent = '❚❚';
-  playH = setInterval(() => { const el = $('time'); el.value = (+el.value + 1) % (+el.max + 1); renderGrid(); }, 650);
+  playH = setInterval(() => {
+    const el = $('time');
+    el.value = (+el.value + 1) % (+el.max + 1);
+    state.slider[state.layer] = +el.value;
+    if (state.layer === 'observed') renderObserved(); else renderGrid();
+  }, state.layer === 'observed' ? 900 : 650);
 };
 
 async function setLayer(layer) {
+  if (playH) stopPlay();
   state.layer = layer;
   document.querySelectorAll('#layer-seg button').forEach((b) => b.classList.toggle('on', b.dataset.layer === layer));
-  $('timeline').style.opacity = layer === 'forecast' ? 1 : 0.35;
+  $('timeline').style.opacity = layer === 'none' ? 0.35 : 1;
+  $('legend-unit').textContent = layer === 'observed' ? 'mm/h' : 'mm';
+  if (layer !== 'observed') globe.setRainTexture(null);
   if (layer === 'none') return globe.clearPoints();
-  if (layer === 'forecast') return renderGrid();
-  if (layer === 'observed') {
-    $('time-mode').textContent = 'IDEAM · últimas 24 h';
-    try {
-      if (!state.observed) { toast('Cargando estaciones IDEAM…', 2000); state.observed = await fetchIdeamObserved(24); }
-      if (state.layer !== 'observed') return;
-      if (!state.observed.length) { toast('IDEAM no reporta datos recientes en este momento.'); return; }
-      globe.showObserved(state.observed);
-      const latest = state.observed.reduce((a, s) => (s.last > a ? s.last : a), '');
-      $('time-label').textContent = `${state.observed.length} estaciones`;
-      $('time-mode').textContent = `IDEAM 24 h · últ. ${latest.slice(5, 16).replace('T', ' ')}`;
-    } catch (e) {
-      toast('El servicio de datos abiertos del IDEAM no respondió.');
-      setLayer('forecast');
-    }
+  if (layer === 'forecast') {
+    $('time').max = Math.max(0, state.gridTimes.length - 3);
+    $('time').value = state.slider.forecast;
+    return renderGrid();
   }
+  $('time').max = 24;
+  $('time').value = state.slider.observed;
+  globe.clearPoints();
+  if (!state.imerg && !state.imergErr) toast('Descargando lluvia satelital de la NASA…', 2500);
+  if (state.imergErr) { state.imergErr = false; loadImerg(); }
+  renderObserved();
 }
 document.querySelectorAll('#layer-seg button').forEach((b) => (b.onclick = () => setLayer(b.dataset.layer)));
 
@@ -325,7 +387,7 @@ $('locate').onclick = () => {
 // ---------- reloj y refresco ----------
 function tickClock() { const d = bogotaNow(); $('clock').textContent = d.toISOString().slice(11, 16); }
 tickClock(); setInterval(tickClock, 10000);
-setInterval(() => { if (state.loc) selectLocation(state.loc); loadGrid(); }, 20 * 60 * 1000);
+setInterval(() => { if (state.loc) selectLocation(state.loc, { fly: false }); loadGrid(); loadImerg(); }, 20 * 60 * 1000);
 
 // ---------- arranque ----------
 const fromHash = (() => {
@@ -335,3 +397,4 @@ const fromHash = (() => {
 })();
 selectLocation(fromHash || DEFAULT_CITY, { fly: false });
 loadGrid();
+loadImerg();

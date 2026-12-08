@@ -1,5 +1,5 @@
 // Acceso a datos en tiempo real: Open-Meteo (modelos NWP globales, ensambles, reanálisis ERA5),
-// IDEAM (estaciones pluviométricas vía datos.gov.co) y NASA GIBS (satélite GOES-East).
+// y NASA GIBS (satélite GOES-East). La lluvia observada por satélite (GPM IMERG) está en imerg.js.
 
 const TZ = 'America/Bogota';
 const OM = 'https://api.open-meteo.com/v1/forecast';
@@ -137,25 +137,6 @@ export async function geocode(name) {
   if (!name || name.length < 2) return [];
   const r = await getJSON(`${OM_GEO}?${qs({ name, count: 8, language: 'es', countryCode: 'CO', format: 'json' })}`);
   return (r.results || []).map((x) => ({ name: x.name, dep: x.admin1 || '', lat: x.latitude, lng: x.longitude, elev: x.elevation }));
-}
-
-/**
- * Precipitación observada por estaciones automáticas del IDEAM (datos abiertos, Socrata).
- * Suma por estación en la ventana reciente. Puede tener retraso de publicación.
- */
-export async function fetchIdeamObserved(hoursBack = 24) {
-  const since = new Date(Date.now() - 5 * 3600e3 - hoursBack * 3600e3).toISOString().slice(0, 19);
-  const soql = {
-    $select: 'codigoestacion,nombreestacion,municipio,departamento,latitud,longitud,sum(valorobservado) as mm,max(fechaobservacion) as ultima',
-    $where: `fechaobservacion > '${since}'`,
-    $group: 'codigoestacion,nombreestacion,municipio,departamento,latitud,longitud',
-    $limit: 5000,
-  };
-  const r = await getJSON(`https://www.datos.gov.co/resource/s54a-sgyg.json?${qs(soql)}`, { ttl: 20 * 60 * 1000 });
-  return r.map((s) => ({
-    id: s.codigoestacion, name: s.nombreestacion, mun: s.municipio, dep: s.departamento,
-    lat: +s.latitud, lng: +s.longitud, mm: +s.mm, last: s.ultima,
-  })).filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng) && Number.isFinite(s.mm) && s.mm >= 0 && s.mm < 600);
 }
 
 /** Imagen infrarroja GOES-East (topes nubosos) desde NASA GIBS, proyección equirectangular global. */

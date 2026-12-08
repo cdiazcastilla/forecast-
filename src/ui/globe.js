@@ -7,24 +7,8 @@ import { goesCloudUrl } from '../data/api.js';
 
 const BASE = import.meta.env.BASE_URL;
 
-// Rampa secuencial de un solo tono (azul) que va de "recede en el fondo oscuro" a "brilla".
-export const RAIN_STOPS = [
-  [0, [120, 150, 190, 0.12]],
-  [0.2, [45, 95, 170, 0.55]],
-  [1, [37, 125, 224, 0.75]],
-  [3, [51, 140, 237, 0.85]],
-  [8, [106, 171, 241, 0.92]],
-  [20, [157, 200, 247, 0.96]],
-  [40, [204, 227, 253, 1]],
-];
-export function rainColor(mm, alphaMul = 1) {
-  let a = RAIN_STOPS[0], b = RAIN_STOPS[RAIN_STOPS.length - 1];
-  for (let i = 0; i < RAIN_STOPS.length - 1; i++) if (mm >= RAIN_STOPS[i][0] && mm <= RAIN_STOPS[i + 1][0]) { a = RAIN_STOPS[i]; b = RAIN_STOPS[i + 1]; break; }
-  if (mm > b[0]) a = b;
-  const t = a === b ? 0 : (mm - a[0]) / (b[0] - a[0]);
-  const c = a[1].map((v, k) => v + (b[1][k] - v) * t);
-  return `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${(c[3] * alphaMul).toFixed(3)})`;
-}
+export { rainColor, RAIN_STOPS } from './colors.js';
+import { rainColor } from './colors.js';
 
 export async function createGlobe(el, { onPick }) {
   const topo = await fetch(`${BASE}countries-50m.json`).then((r) => r.json());
@@ -88,7 +72,7 @@ export async function createGlobe(el, { onPick }) {
   setTimeout(() => globe.pointOfView(HOME, 3200), 600);
 
   // Capa de nubes: infrarrojo GOES-East (tiempo casi real, NASA GIBS)
-  let clouds = null;
+  let clouds = null, rainMesh = null;
   const R = globe.getGlobeRadius();
   new THREE.TextureLoader().setCrossOrigin('anonymous').load(goesCloudUrl(), (tex) => {
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -136,12 +120,31 @@ export async function createGlobe(el, { onPick }) {
         .pointRadius(() => 0.22)
         .pointLabel((d) => `<div class="gl-tip"><b>${d.v.toFixed(1)} mm</b><span>${d.p != null ? `prob. ${Math.round(d.p)}%` : ''}</span><em>${d.lat.toFixed(2)}, ${d.lng.toFixed(2)}</em></div>`);
     },
-    showObserved(stations) {
-      globe.pointsData(stations)
-        .pointAltitude((d) => Math.min(0.2, 0.004 + Math.sqrt(d.mm) * 0.02))
-        .pointColor((d) => (d.mm < 0.1 ? 'rgba(180,190,210,0.45)' : rainColor(d.mm)))
-        .pointRadius(() => 0.16)
-        .pointLabel((d) => `<div class="gl-tip"><b>${d.mm.toFixed(1)} mm · 24 h</b><span>${d.name}</span><em>${d.mun || ''} ${d.dep ? '· ' + d.dep : ''}<br>IDEAM ${d.last ? d.last.slice(0, 16).replace('T', ' ') : ''}</em></div>`);
+    showObserved(cells) {
+      globe.pointsData(cells)
+        .pointAltitude((d) => Math.min(0.18, 0.004 + Math.sqrt(d.v) * 0.03))
+        .pointColor((d) => rainColor(d.v))
+        .pointRadius(() => 0.22)
+        .pointLabel((d) => `<div class="gl-tip"><b>${d.v.toFixed(1)} mm/h</b><span>máx. en la celda ${d.max.toFixed(1)} mm/h</span><em>NASA GPM IMERG · ${d.lat.toFixed(2)}, ${d.lng.toFixed(2)}</em></div>`);
+    },
+    /** Capa de lluvia satelital como textura sobre toda la esfera (null = ocultar). */
+    setRainTexture(canvas) {
+      if (!canvas) { if (rainMesh) rainMesh.visible = false; return; }
+      if (!rainMesh) {
+        rainMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(R * 1.004, 128, 128),
+          new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.95 }),
+        );
+        rainMesh.rotation.y = -Math.PI / 2;
+        globe.scene().add(rainMesh);
+      }
+      if (rainMesh.material.map) rainMesh.material.map.dispose();
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      rainMesh.material.map = tex;
+      rainMesh.material.needsUpdate = true;
+      rainMesh.visible = true;
     },
     clearPoints() { globe.pointsData([]); },
     resize() { globe.width(el.clientWidth).height(el.clientHeight); },
