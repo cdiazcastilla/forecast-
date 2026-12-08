@@ -57,6 +57,8 @@ body { background: radial-gradient(ellipse at 20% 0%, #0b1a33 0%, var(--bg) 60%)
 .brand-name { font-weight: 700; letter-spacing: 0.18em; font-size: 16px; }
 .brand-name span { color: var(--accent); }
 .brand-sub { font-size: 11px; color: var(--ink-2); letter-spacing: 0.04em; }
+.brand-sub .by { color: var(--accent); text-decoration: none; font-weight: 500; }
+.brand-sub .by:hover { text-decoration: underline; }
 .search { position: relative; flex: 1; max-width: 520px; display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.05); border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; height: 40px; }
 .search svg { width: 16px; height: 16px; color: var(--ink-2); flex: none; }
 .search input { flex: 1; background: none; border: 0; outline: 0; color: var(--ink); font-size: 14px; }
@@ -208,7 +210,9 @@ table.data td:first-child, table.data th:first-child { text-align: left; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 @media (max-width: 1280px) {
-  .brand-sub, .clock small { display: none; }
+  .clock small { display: none; }
+  .brand-sub { font-size: 0; }
+  .brand-sub .by { font-size: 11px; }
   .layout { grid-template-columns: minmax(360px, 42%) minmax(0, 1fr); }
   .dash { display: flex; flex-direction: column; overflow-y: auto; padding-right: 2px; }
   .col { overflow: visible; flex: none; }

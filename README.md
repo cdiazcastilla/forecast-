@@ -1,5 +1,7 @@
 # Deepr Forecast — Predicción de lluvia con IA para Colombia
 
+Un producto de **Deepr Labs** · https://forecast.deeprvoice.com
+
 Plataforma web con un **globo 3D interactivo** que muestra el estado del tiempo y la predicción de lluvia en Colombia: **cuándo** va a llover, con **qué probabilidad** y **cuántos milímetros** caerían si llueve. Todo con datos en tiempo real.
 
 ## Qué incluye
@@ -66,7 +68,7 @@ npm run build    # genera dist/
 
 ## Publicar
 
-El workflow `.github/workflows/deploy.yml` publica en **GitHub Pages** al hacer push a `main`. Activa *Settings → Pages → Source: GitHub Actions* en el repositorio.
+El workflow `.github/workflows/deploy.yml` publica en **GitHub Pages** al hacer push a `main` (y cada hora). Dominio propio: `forecast.deeprvoice.com` (archivo `public/CNAME` + registro CNAME en el DNS apuntando a `cdiazcastilla.github.io` + *Settings → Pages → Custom domain*).
 
 ## Estructura
 
