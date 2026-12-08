@@ -66,6 +66,8 @@ function pickPoint(p) {
 }
 
 // ---------- worker de IA ----------
+// datos del backend (GitHub Actions + NASA Earthdata), publicados junto a la página
+const DATA_BASE = new URL('data/imerg/', location.href.split('#')[0]).href;
 const worker = new Worker(new URL('./ai/worker.js', import.meta.url), { type: 'module' });
 worker.onmessage = (e) => {
   const m = e.data;
@@ -86,7 +88,7 @@ async function selectLocation(loc, { fly = true } = {}) {
   renderSatObs();
   if (fly) globe.flyTo(loc);
   resetAI();
-  worker.postMessage({ id, lat: loc.lat, lng: loc.lng });
+  worker.postMessage({ id, lat: loc.lat, lng: loc.lng, dataBase: DATA_BASE });
   try {
     setLive('', 'Actualizando…');
     const ov = await fetchOverview(loc.lat, loc.lng);
@@ -125,7 +127,7 @@ function resetAI() {
   $('p24').textContent = '--'; $('ring-fg').style.strokeDashoffset = 314;
   ['tot-0', 'tot-1', 'tot-7'].forEach((k) => ($(k).textContent = '--'));
   $('windows').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
-  $('skill').innerHTML = ''; $('importance').innerHTML = ''; $('st-period').textContent = '';
+  $('skill').innerHTML = ''; $('importance').innerHTML = ''; $('st-period').textContent = ''; $('truth-src').textContent = '';
   $('chart').innerHTML = '<div class="skeleton" style="height:100%"></div>';
 }
 
@@ -189,6 +191,9 @@ function renderAI() {
     $('st-csi').textContent = sk.ai.csi.toFixed(2);
     $('st-brier').textContent = sk.ai.brier.toFixed(3);
     $('st-period').textContent = `· ${sk.testStart.slice(5, 10)} → ${sk.testEnd.slice(5, 10)}`;
+    $('truth-src').innerHTML = M.truthSource === 'imerg'
+      ? '✓ Entrenado contra lluvia <b>observada</b> por satélite NASA GPM IMERG'
+      : 'Entrenado contra reanálisis ERA5 (sin datos IMERG del backend todavía)';
     const rows = [{ id: 'ai', name: 'IA HydroNet-CO', v: sk.ai.daily }, { id: 'cons', name: 'Promedio modelos', v: sk.consensus.daily }, ...entries.sort((a, b) => a.v - b.v)];
     hbars($('skill'), rows, { fmt: (v) => v.toFixed(2), highlight: (x) => x.id === 'ai' });
     hbars($('importance'), M.importance.slice(0, 7).map((x) => ({ name: x.name, v: x.v })), { fmt: (v) => `${Math.round(v * 100)}%` });
@@ -267,9 +272,44 @@ async function loadImerg() {
     if (state.layer === 'observed') { toast('No se pudo cargar la lluvia satelital de la NASA en este momento.'); setLayer('forecast'); }
   }
 }
+// Backend: valores exactos de IMERG Early (0.1°) — última media hora y acumulado 24 h
+async function loadBackend() {
+  try {
+    const meta = await fetch(`${DATA_BASE}meta.json`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null));
+    if (!meta?.early) return;
+    const E = meta.early;
+    const [latest, sum24] = await Promise.all([E.latest_file, E.sum24_file].map((f) => fetch(`${DATA_BASE}${f}`, { cache: 'no-cache' }).then((r) => r.arrayBuffer()).then((b) => new Uint16Array(b))));
+    state.backend = { meta, E, latest, sum24 };
+    renderSatObs();
+  } catch { /* sin backend: se usa la imagen de GIBS */ }
+}
+function backendAt(arr, lat, lng) {
+  const g = state.backend.E.grid, miss = state.backend.meta.missing;
+  const i0 = Math.floor((lat - g.lat_min) / g.res), j0 = Math.floor((lng - g.lon_min) / g.res);
+  if (i0 < 0 || j0 < 0 || i0 >= g.nlat || j0 >= g.nlon) return null;
+  // media de la celda y sus vecinas (~30 km) para suavizar errores de posición del satélite
+  let s = 0, n = 0;
+  for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+    const i = i0 + di, j = j0 + dj;
+    if (i < 0 || j < 0 || i >= g.nlat || j >= g.nlon) continue;
+    const v = arr[i * g.nlon + j];
+    if (v !== miss) { s += v / 10; n++; }
+  }
+  return n ? s / n : null;
+}
 function renderSatObs() {
   const el = $('sat-obs');
   if (!el) return;
+  if (state.backend && state.loc) {
+    const now = backendAt(state.backend.latest, state.loc.lat, state.loc.lng);
+    const d24 = backendAt(state.backend.sum24, state.loc.lat, state.loc.lng);
+    if (now !== null || d24 !== null) {
+      const t = new Date(Date.parse(state.backend.E.latest_start_utc) + 30 * 60e3); // fin de la media hora
+      const ago = Math.round((Date.now() - t.getTime()) / 3600e3);
+      el.innerHTML = `<span>🛰️ NASA IMERG · últimas 24 h<br><small class="dim">a las ${hh(localKey(t))} (hace ~${ago} h): ${now === null ? '—' : now < 0.1 ? 'sin lluvia' : now.toFixed(1) + ' mm/h'}</small></span><b>${d24 === null ? '—' : fmtMM(d24) + ' mm'}</b>`;
+      return;
+    }
+  }
   const f = state.imergFrame || state.imerg;
   if (state.imergErr) { el.innerHTML = '<span class="dim">Satélite NASA no disponible ahora</span>'; return; }
   if (!f || !state.loc) { el.innerHTML = '<span class="dim">Consultando satélite NASA…</span>'; return; }
@@ -387,7 +427,7 @@ $('locate').onclick = () => {
 // ---------- reloj y refresco ----------
 function tickClock() { const d = bogotaNow(); $('clock').textContent = d.toISOString().slice(11, 16); }
 tickClock(); setInterval(tickClock, 10000);
-setInterval(() => { if (state.loc) selectLocation(state.loc, { fly: false }); loadGrid(); loadImerg(); }, 20 * 60 * 1000);
+setInterval(() => { if (state.loc) selectLocation(state.loc, { fly: false }); loadGrid(); loadImerg(); loadBackend(); }, 20 * 60 * 1000);
 
 // ---------- arranque ----------
 const fromHash = (() => {
@@ -398,3 +438,4 @@ const fromHash = (() => {
 selectLocation(fromHash || DEFAULT_CITY, { fly: false });
 loadGrid();
 loadImerg();
+loadBackend();

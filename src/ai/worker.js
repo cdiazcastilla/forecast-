@@ -2,11 +2,11 @@
 import { trainLocationModel, predict, aggregateDaily, rainWindows } from './model.js';
 
 self.onmessage = async (e) => {
-  const { id, lat, lng } = e.data;
+  const { id, lat, lng, dataBase } = e.data;
   const progress = (p, msg) => self.postMessage({ id, type: 'progress', p, msg });
   let model = null, trainError = null;
   try {
-    model = await trainLocationModel(lat, lng, progress);
+    model = await trainLocationModel(lat, lng, progress, dataBase);
   } catch (err) {
     trainError = String(err.message || err);
     progress(0.8, 'Entrenamiento no disponible; usando consenso multi-modelo…');
@@ -21,7 +21,7 @@ self.onmessage = async (e) => {
         members: pred.members, modelIds: pred.modelIds, trainError,
         model: model && {
           skill: model.skill, importance: model.importance.slice(0, 10), nTrain: model.nTrain, trees: model.trees,
-          trainStart: model.trainStart, trainEnd: model.trainEnd, wetFrac: model.wetFrac, wetMean: model.wetMean,
+          trainStart: model.trainStart, trainEnd: model.trainEnd, truthSource: model.truthSource, wetFrac: model.wetFrac, wetMean: model.wetMean,
         },
       },
     });

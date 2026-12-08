@@ -123,13 +123,14 @@
               <div><small>Brier</small><b id="st-brier">--</b></div>
             </div>
           </div>
+          <div id="truth-src" class="truth-src"></div>
           <div class="sub-head">Error diario medio (mm) en validación <span class="dim small" id="st-period"></span></div>
           <div id="skill" class="hbars"></div>
           <div class="sub-head">Variables más influyentes</div>
           <div id="importance" class="hbars small"></div>
           <details class="explain">
             <summary>¿Cómo funciona?</summary>
-            <p>Para cada lugar que eliges, el sistema descarga ~90 días de pronósticos de hasta 8 modelos globales (ECMWF IFS y AIFS, NOAA GFS, DWD ICON, CMC GEM, JMA, Météo-France, UK Met Office) y los compara con lo que realmente llovió según el reanálisis ERA5. Con eso entrena, en tu navegador, un modelo <b>Gradient Boosting</b> en dos etapas: uno estima la <b>probabilidad</b> de lluvia hora a hora y otro los <b>mm que caerían si llueve</b>. Luego valida en las últimas semanas (datos que no vio) y finalmente lo aplica a los pronósticos actuales, fusionando la probabilidad con más de 100 miembros de ensambles (ECMWF-ENS, GEFS, ICON-EPS).</p>
+            <p>Para cada lugar que eliges, el sistema descarga ~90 días de pronósticos de hasta 8 modelos globales (ECMWF IFS y AIFS, NOAA GFS, DWD ICON, CMC GEM, JMA, Météo-France, UK Met Office) y los compara con lo que realmente llovió según el satélite <b>NASA GPM IMERG</b> (procesado cada hora por el backend del proyecto; si no está disponible, usa el reanálisis ERA5). Con eso entrena, en tu navegador, un modelo <b>Gradient Boosting</b> en dos etapas: uno estima la <b>probabilidad</b> de lluvia hora a hora y otro los <b>mm que caerían si llueve</b>. Luego valida en las últimas semanas (datos que no vio) y finalmente lo aplica a los pronósticos actuales, fusionando la probabilidad con más de 100 miembros de ensambles (ECMWF-ENS, GEFS, ICON-EPS).</p>
           </details>
         </section>
       </div>

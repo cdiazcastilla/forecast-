@@ -14,7 +14,7 @@ Plataforma web con un **globo 3D interactivo** que muestra el estado del tiempo 
 Un post-procesamiento estadístico tipo MOS con *machine learning*, entrenado **para cada ubicación, en el navegador** (Web Worker):
 
 1. Descarga ~90 días de pronósticos históricos de hasta **8 modelos globales**: ECMWF IFS, **ECMWF AIFS** (modelo de IA del ECMWF), NOAA GFS, DWD ICON, CMC GEM, JMA, Météo-France y UK Met Office.
-2. Como "verdad" usa el reanálisis **ERA5/ERA5-Land** en ese punto.
+2. Como "verdad" usa la lluvia **observada por satélite NASA GPM IMERG** (Late Run, celdas de 0.25°) que procesa el backend; si el backend aún no tiene datos, usa el reanálisis **ERA5/ERA5-Land**.
 3. Construye ~45 variables: lluvia de cada modelo (1 h, 3 h, 7 h), consenso (media, mediana, máx., dispersión, % de modelos que dan lluvia), humedad relativa, nubosidad, CAPE (energía convectiva) y ciclo diurno.
 4. Entrena un modelo *hurdle* con **Gradient Boosting** (implementado desde cero, con histogramas, regularización L2, submuestreo y *early stopping*):
    - clasificador → probabilidad de lluvia por hora;
@@ -24,7 +24,7 @@ Un post-procesamiento estadístico tipo MOS con *machine learning*, entrenado **
 
 Si algún servicio no responde, la app degrada con elegancia (por ejemplo, a consenso multi-modelo).
 
-> Nota honesta sobre la exactitud: la lluvia tropical convectiva (la de Colombia) es de las variables más difíciles de predecir. El modelo mejora a los modelos crudos sobre todo en sesgo y calibración de probabilidad; la verificación que se muestra en pantalla es real y se calcula en cada ubicación. ERA5 es un reanálisis, no un pluviómetro, así que en zonas montañosas la "verdad" también tiene error.
+> Nota honesta sobre la exactitud: la lluvia tropical convectiva (la de Colombia) es de las variables más difíciles de predecir. El modelo mejora a los modelos crudos sobre todo en sesgo y calibración de probabilidad; la verificación que se muestra en pantalla es real y se calcula en cada ubicación. IMERG es una estimación satelital, no un pluviómetro: en zonas montañosas también tiene error, aunque es mucho más cercana a la lluvia real que el reanálisis ERA5.
 
 ## Fuentes de datos (gratuitas, sin API key)
 
@@ -33,6 +33,28 @@ Si algún servicio no responde, la app degrada con elegancia (por ejemplo, a con
 | [Open-Meteo](https://open-meteo.com) Forecast / Historical Forecast / Ensemble / Archive (ERA5) / Geocoding | modelos NWP, ensambles, entrenamiento |
 | [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) — GOES-East ABI banda 13 | nubes en tiempo casi real |
 | [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) — GPM IMERG Early Run | lluvia observada por satélite (mm/h) |
+
+## Backend (GitHub Actions + NASA Earthdata)
+
+`backend/imerg_ingest.py` corre **cada hora** en GitHub Actions (mismo workflow del despliegue) y publica en `data/imerg/`:
+
+| Archivo | Contenido |
+|---|---|
+| `meta.json` | metadatos de las rejillas y fechas |
+| `cells/{i}_{j}.bin` | lluvia horaria IMERG **Late** (≈14 h de retraso) en celdas de 0.25°, últimos ~100 días — verdad para entrenar la IA |
+| `early_latest.bin` | última media hora IMERG **Early** (≈4 h de retraso), 0.1° |
+| `early_24h.bin` | acumulado de 24 h IMERG Early, 0.1° |
+
+Formato: `uint16` little-endian, valor = mm × 10, `65535` = sin dato. El estado se conserva entre ejecuciones con `actions/cache`; la primera ejecución rellena ~100 días de historia (puede tardar 1–3 h).
+
+### Configuración (una sola vez)
+
+1. Crea una cuenta gratuita en [NASA Earthdata](https://urs.earthdata.nasa.gov/users/new).
+2. En tu perfil de Earthdata → **Applications → Authorized Apps → Approve More Applications**, autoriza **NASA GESDISC DATA ARCHIVE** (sin esto, la descarga de IMERG falla).
+3. En GitHub: *Settings → Secrets and variables → Actions → New repository secret*, crea `EARTHDATA_USERNAME` y `EARTHDATA_PASSWORD`.
+4. En *Actions → Deploy a GitHub Pages → Run workflow* lánzalo una vez para el relleno inicial.
+
+Sin credenciales el backend se omite y la app sigue funcionando con ERA5 y la imagen satelital de GIBS.
 
 ## Ejecutar
 
@@ -53,7 +75,9 @@ src/
   main.js            orquestación de la UI
   style.css          estilos (glassmorphism oscuro)
   data/api.js        acceso a Open-Meteo y GIBS (GOES)
-  data/imerg.js      lluvia satelital NASA GPM IMERG (decodificación a mm/h)
+  data/imerg.js      capa satelital NASA GPM IMERG desde GIBS (decodificación a mm/h)
+backend/
+  imerg_ingest.py    ingesta horaria de IMERG (GitHub Actions + NASA Earthdata)
   ui/colors.js       rampa de color de lluvia
   data/cities.js     ciudades de Colombia
   ai/gbm.js          Gradient Boosting desde cero

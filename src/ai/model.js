@@ -113,23 +113,67 @@ function dailyMAE(times, pred, obs) {
   return s / Math.max(1, n);
 }
 
+/**
+ * Verdad de entrenamiento desde el backend (NASA GPM IMERG Late, celdas de 0.25°).
+ * Devuelve { truth: Map(horaLocal -> mm), start, end } o null si no hay suficientes datos.
+ */
+async function loadImergTruth(dataBase, lat, lng) {
+  if (!dataBase) return null;
+  try {
+    const meta = await fetch(`${dataBase}meta.json`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null));
+    const H = meta?.history;
+    if (!H || H.valid_hours < 24 * 30) return null;
+    const g = H.grid;
+    const i = Math.floor((lat - g.lat_min) / g.res), j = Math.floor((lng - g.lon_min) / g.res);
+    if (i < 0 || j < 0 || i >= g.nlat || j >= g.nlon) return null;
+    const buf = await fetch(`${dataBase}${H.file.replace('{i}', i).replace('{j}', j)}`).then((r) => (r.ok ? r.arrayBuffer() : null));
+    if (!buf) return null;
+    const v = new Uint16Array(buf);
+    const t0 = Date.parse(H.first_hour_end_utc);
+    const truth = new Map();
+    const keep = Math.min(v.length, 24 * 90); // últimos 90 días
+    let first = null, last = null;
+    for (let k = v.length - keep; k < v.length; k++) {
+      if (v[k] === meta.missing) continue;
+      // hora que TERMINA en t (UTC) == convención de Open-Meteo; se pasa a hora local de Colombia (UTC-5)
+      const key = new Date(t0 + k * 3600e3 - 5 * 3600e3).toISOString().slice(0, 13) + ':00';
+      truth.set(key, v[k] / 10);
+      first = first || key; last = key;
+    }
+    if (truth.size < 24 * 30) return null;
+    return { truth, start: first.slice(0, 10), end: last.slice(0, 10) };
+  } catch {
+    return null;
+  }
+}
+
 /** Entrena el modelo para un punto. onProgress(step, msg) informa a la UI. */
-export async function trainLocationModel(lat, lng, onProgress = () => {}) {
+export async function trainLocationModel(lat, lng, onProgress = () => {}, dataBase = null) {
   const now = new Date();
-  const end = isoDate(new Date(now.getTime() - 6 * 86400e3)); // ERA5 llega con ~5 días de retraso
-  const start = isoDate(new Date(now.getTime() - 96 * 86400e3));
+  onProgress(0.05, 'Buscando lluvia observada por satélite NASA (IMERG) para este punto…');
+  const imerg = await loadImergTruth(dataBase, lat, lng);
+  const truthSource = imerg ? 'imerg' : 'era5';
+  // ERA5 llega con ~5 días de retraso; IMERG Late con ~14 horas
+  const end = imerg ? imerg.end : isoDate(new Date(now.getTime() - 6 * 86400e3));
+  const start = imerg ? imerg.start : isoDate(new Date(now.getTime() - 96 * 86400e3));
 
   onProgress(0.1, 'Descargando 90 días de pronósticos históricos de 8 modelos globales…');
   const [hist, era] = await Promise.all([
     fetchHistoricalForecasts(lat, lng, start, end),
-    (async () => { const r = await fetchReanalysis(lat, lng, start, end); onProgress(0.3, 'Reanálisis ERA5 recibido…'); return r; })(),
+    imerg ? null : (async () => { const r = await fetchReanalysis(lat, lng, start, end); onProgress(0.3, 'Reanálisis ERA5 recibido…'); return r; })(),
   ]);
   const series = splitModels(hist.data, hist.models);
   const modelIds = series.models.map((m) => m.id);
   if (modelIds.length < 2) throw new Error('Datos históricos insuficientes');
 
-  const truth = new Map();
-  era.hourly.time.forEach((t, i) => { if (era.hourly.precipitation[i] !== null) truth.set(t, era.hourly.precipitation[i]); });
+  let truth;
+  if (imerg) {
+    truth = imerg.truth;
+    onProgress(0.3, `Verdad: ${truth.size.toLocaleString('es-CO')} horas de lluvia satelital NASA IMERG…`);
+  } else {
+    truth = new Map();
+    era.hourly.time.forEach((t, i) => { if (era.hourly.precipitation[i] !== null) truth.set(t, era.hourly.precipitation[i]); });
+  }
 
   onProgress(0.4, 'Ingeniería de variables (consenso, CAPE, humedad, ciclo diurno)…');
   const { rows, filled } = buildFeatures(series, modelIds);
@@ -202,7 +246,7 @@ export async function trainLocationModel(lat, lng, onProgress = () => {}) {
   const wetMean = wAll.length ? mean(wAll.map((i) => Y[i])) : 0;
 
   return {
-    clf, reg, smear: smearAll, modelIds, skill, importance: imp, nTrain: X.length,
+    clf, reg, smear: smearAll, modelIds, skill, importance: imp, nTrain: X.length, truthSource,
     trainStart: T[0], trainEnd: T[T.length - 1], wetFrac, wetMean,
     trees: clf.trees.length + (reg ? reg.trees.length : 0),
   };
