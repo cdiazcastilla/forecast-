@@ -1,5 +1,5 @@
 {
-  "name": "nimbus-co",
+  "name": "deepr-forecast",
   "version": "1.0.0",
   "description": "Plataforma de predicción de lluvia para Colombia con IA",
   "scripts": {

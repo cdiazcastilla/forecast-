@@ -1,4 +1,4 @@
-# NIMBUS·CO — Predicción de lluvia con IA para Colombia
+# Deepr Forecast — Predicción de lluvia con IA para Colombia
 
 Plataforma web con un **globo 3D interactivo** que muestra el estado del tiempo y la predicción de lluvia en Colombia: **cuándo** va a llover, con **qué probabilidad** y **cuántos milímetros** caerían si llueve. Todo con datos en tiempo real.
 
