@@ -107,6 +107,30 @@ export function fetchReanalysis(lat, lng, start, end) {
   })}`, { ttl: 6 * 3600e3 });
 }
 
+/**
+ * Climatología del punto (ERA5-Land, 2015–2024): temperatura media, lluvia anual y mensual.
+ * Open-Meteo ajusta la temperatura a la altitud real del punto.
+ */
+export async function fetchClimate(lat, lng) {
+  const r = await getJSON(`${OM_ARCHIVE}?${qs({
+    latitude: lat.toFixed(4), longitude: lng.toFixed(4), timezone: TZ,
+    daily: ['temperature_2m_mean', 'precipitation_sum'], start_date: '2015-01-01', end_date: '2024-12-31',
+  })}`, { ttl: 24 * 3600e3 });
+  const D = r.daily;
+  const mSum = new Array(12).fill(0), mYears = Array.from({ length: 12 }, () => new Set());
+  let tSum = 0, tN = 0;
+  D.time.forEach((t, i) => {
+    const m = +t.slice(5, 7) - 1;
+    if (D.precipitation_sum[i] !== null) { mSum[m] += D.precipitation_sum[i]; mYears[m].add(t.slice(0, 4)); }
+    if (D.temperature_2m_mean[i] !== null) { tSum += D.temperature_2m_mean[i]; tN++; }
+  });
+  const monthly = mSum.map((s, m) => s / Math.max(1, mYears[m].size));
+  return {
+    elevation: r.elevation, temp: tSum / Math.max(1, tN), monthly,
+    rain: monthly.reduce((a, b) => a + b, 0), dryMonths: monthly.filter((v) => v < 60).length,
+  };
+}
+
 /** Ensambles probabilísticos (ECMWF ENS 51, GEFS 31, ICON-EPS 40 miembros). */
 export async function fetchEnsemble(lat, lng) {
   const sets = [['ecmwf_ifs025', 'gfs025', 'icon_seamless'], ['ecmwf_ifs025', 'gfs025'], ['gfs025']];

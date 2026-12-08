@@ -1,8 +1,9 @@
 import './style.css';
 import { createGlobe } from './ui/globe.js';
-import { hourlyChart, dailyChart, modelsChart, tempChart, hbars } from './ui/charts.js';
+import { hourlyChart, dailyChart, modelsChart, tempChart } from './ui/charts.js';
 import { CITIES, DEFAULT_CITY, COLOMBIA_BBOX } from './data/cities.js';
-import { fetchOverview, fetchGrid, geocode, MODEL_LABELS } from './data/api.js';
+import { fetchOverview, fetchGrid, fetchClimate, geocode, MODEL_LABELS } from './data/api.js';
+import { rankCrops, plantingMonths, pisoTermico, MESES } from './data/crops.js';
 import { latestFrame, frameAt, valueAt, cellMean } from './data/imerg.js';
 import { intensityLabel } from './ai/model.js';
 
@@ -86,6 +87,7 @@ async function selectLocation(loc, { fly = true } = {}) {
   $('loc-name').textContent = loc.dep ? `${loc.name} · ${loc.dep}` : loc.name;
   globe.setSelected(loc);
   renderSatObs();
+  loadAgro(loc, id);
   if (fly) globe.flyTo(loc);
   resetAI();
   worker.postMessage({ id, lat: loc.lat, lng: loc.lng, dataBase: DATA_BASE });
@@ -121,14 +123,61 @@ function renderNow() {
 
 function resetAI() {
   $('ai-badge').textContent = 'entrenando…'; $('ai-badge').className = 'badge';
-  $('progress').classList.remove('hidden'); $('ai-stats').classList.add('hidden');
+  $('progress').classList.remove('hidden');
   $('progress-bar').style.width = '3%'; $('progress-msg').textContent = 'Preparando…';
   $('next-when').textContent = 'Calculando…'; $('next-mm').textContent = '--'; $('next-detail').innerHTML = '&nbsp;';
   $('p24').textContent = '--'; $('ring-fg').style.strokeDashoffset = 314;
   ['tot-0', 'tot-1', 'tot-7'].forEach((k) => ($(k).textContent = '--'));
   $('windows').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
-  $('skill').innerHTML = ''; $('importance').innerHTML = ''; $('st-period').textContent = ''; $('truth-src').textContent = '';
   $('chart').innerHTML = '<div class="skeleton" style="height:100%"></div>';
+}
+
+// ---------- ¿Qué sembrar aquí? ----------
+async function loadAgro(loc, id) {
+  $('agro-badge').textContent = 'analizando…'; $('agro-badge').className = 'badge';
+  $('agro-list').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+  $('agro-months').innerHTML = '';
+  ['ag-piso', 'ag-alt', 'ag-temp', 'ag-rain'].forEach((k) => ($(k).textContent = '--'));
+  try {
+    const c = await fetchClimate(loc.lat, loc.lng);
+    if (id !== state.reqId) return;
+    renderAgro(c);
+  } catch {
+    if (id !== state.reqId) return;
+    $('agro-badge').textContent = 'sin datos';
+    $('agro-list').innerHTML = '<div class="empty">No se pudo obtener el clima histórico de este punto. Intenta de nuevo en un momento.</div>';
+  }
+}
+function renderAgro(c) {
+  const alt = Math.round(c.elevation ?? state.loc.elev ?? 0);
+  const piso = pisoTermico(alt);
+  $('ag-piso').textContent = piso.name;
+  $('ag-alt').textContent = `${alt.toLocaleString('es-CO')} m`;
+  $('ag-temp').textContent = `${c.temp.toFixed(1)} °C`;
+  $('ag-rain').textContent = `${Math.round(c.rain).toLocaleString('es-CO')} mm`;
+  const plant = plantingMonths(c.monthly);
+  const max = Math.max(...c.monthly, 1);
+  const cur = bogotaNow().getUTCMonth();
+  $('agro-months').innerHTML = c.monthly.map((v, m) => `
+    <div class="am${plant.includes(m) ? ' plant' : ''}${m === cur ? ' cur' : ''}" title="${MESES[m]}: ${Math.round(v)} mm${plant.includes(m) ? ' · buen mes para sembrar' : ''}">
+      <span class="am-v">${Math.round(v)}</span>
+      <span class="am-bar"><i style="height:${Math.max(3, (v / max) * 100)}%"></i></span>
+      <span class="am-m">${plant.includes(m) ? '▲' : ''}${MESES[m][0]}</span>
+    </div>`).join('');
+  const ranked = rankCrops({ alt, temp: c.temp, rain: c.rain, dryMonths: c.dryMonths });
+  const good = ranked.filter((x) => x.score >= 45).slice(0, 7);
+  const list = good.length ? good : ranked.slice(0, 3);
+  $('agro-badge').textContent = `${ranked.filter((x) => x.score >= 70).length} muy aptos`;
+  $('agro-badge').className = 'badge ok';
+  $('agro-list').innerHTML = list.map((x) => {
+    const lv = x.score >= 75 ? 'alta' : x.score >= 55 ? 'media' : 'baja';
+    return `<div class="crop" data-lv="${lv}">
+      <span class="crop-e">${x.emoji}</span>
+      <div class="crop-b"><div class="crop-t"><b>${x.name}</b><span>${x.score}% · aptitud ${lv}</span></div>
+        <span class="crop-track"><i style="width:${x.score}%"></i></span>
+        <small>${x.notes.join(' · ')}</small></div>
+    </div>`;
+  }).join('') + (good.length ? '' : '<div class="empty">Clima difícil para cultivos comunes (por ejemplo, páramo o zona muy seca).</div>');
 }
 
 // ---------- render de IA ----------
@@ -175,31 +224,10 @@ function renderAI() {
   });
 
   // panel IA
-  const M = r.model;
-  if (M) {
-    $('ai-badge').textContent = `${r.modelIds.length} modelos + ${r.members} miembros`; $('ai-badge').className = 'badge ok';
-    const sk = M.skill;
-    const entries = Object.entries(sk.models).map(([id, s]) => ({ id, name: MODEL_LABELS[id] || id, v: s.daily }));
-    const bestInd = Math.min(...entries.map((e) => e.v));
-    const gain = (1 - sk.ai.daily / bestInd) * 100;
-    $('ai-stats').classList.remove('hidden');
-    $('st-gain').textContent = `${gain >= 0 ? '−' : '+'}${Math.abs(gain).toFixed(0)}%`;
-    $('st-gain').parentElement.className = gain >= 0 ? 'stat' : 'stat neutral';
-    $('st-gain').nextElementSibling.textContent = gain >= 0 ? 'menos error diario que el mejor modelo individual' : 'error vs. mejor modelo individual (zona difícil)';
-    $('st-n').textContent = M.nTrain.toLocaleString('es-CO');
-    $('st-trees').textContent = M.trees;
-    $('st-csi').textContent = sk.ai.csi.toFixed(2);
-    $('st-brier').textContent = sk.ai.brier.toFixed(3);
-    $('st-period').textContent = `· ${sk.testStart.slice(5, 10)} → ${sk.testEnd.slice(5, 10)}`;
-    $('truth-src').innerHTML = M.truthSource === 'imerg'
-      ? '✓ Entrenado contra lluvia <b>observada</b> por satélite NASA GPM IMERG'
-      : 'Entrenado contra reanálisis ERA5 (sin datos IMERG del backend todavía)';
-    const rows = [{ id: 'ai', name: 'IA HydroNet-CO', v: sk.ai.daily }, { id: 'cons', name: 'Promedio modelos', v: sk.consensus.daily }, ...entries.sort((a, b) => a.v - b.v)];
-    hbars($('skill'), rows, { fmt: (v) => v.toFixed(2), highlight: (x) => x.id === 'ai' });
-    hbars($('importance'), M.importance.slice(0, 7).map((x) => ({ name: x.name, v: x.v })), { fmt: (v) => `${Math.round(v * 100)}%` });
+  if (r.model) {
+    $('ai-badge').textContent = `IA · ${r.modelIds.length} modelos + ${r.members} miembros`; $('ai-badge').className = 'badge ok';
   } else {
-    $('ai-badge').textContent = 'modo consenso'; $('progress').classList.remove('hidden');
-    $('progress-msg').textContent = `Entrenamiento no disponible (${r.trainError || 'sin histórico'}); se usa consenso multi-modelo + ensamble.`;
+    $('ai-badge').textContent = 'consenso de modelos'; $('ai-badge').className = 'badge';
   }
   $('dock-note').textContent = `IA: ${r.modelIds.map((m) => MODEL_LABELS[m] || m).join(', ')} · ensamble ${r.members} miembros`;
   renderDock();

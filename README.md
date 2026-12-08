@@ -9,6 +9,7 @@ Plataforma web con un **globo 3D interactivo** que muestra el estado del tiempo 
 - **Globo 3D** (Three.js / globe.gl): Tierra con relieve, frontera de Colombia, ciudades, columnas 3D de lluvia pronosticada sobre todo el país (≈330 puntos) con línea de tiempo animada de 72 h.
 - **Capas en vivo**: imagen infrarroja del satélite **GOES-East** (NASA GIBS) con los topes nubosos, y **lluvia observada por satélite NASA GPM IMERG** (cada 30 min, ~10 km, últimas 24 h animadas). Los colores de la imagen se convierten de vuelta a mm/h con la paleta oficial de NASA, así que se ven los valores en el mapa y en tu ubicación.
 - **Clic en cualquier punto de Colombia** o búsqueda de cualquier municipio (geocodificación) para obtener su predicción.
+- **¿Qué sembrar aquí?**: ranking de 20 cultivos colombianos (café, cacao, aguacate Hass, papa, plátano, arroz…) según la altitud, la temperatura y la lluvia histórica del punto (ERA5-Land 2015–2024), con los mejores meses para sembrar (inicio de cada temporada de lluvias). Orientativo: no incluye suelos ni mercado.
 - **Dashboard**: condiciones actuales, anillo de probabilidad de lluvia en 24 h, próxima ventana de lluvia con rango de mm, totales hoy/mañana/7 días, lista de "¿cuándo lloverá?", gráficas de 72 h (probabilidad + mm con banda de incertidumbre), 16 días, comparación de modelos, temperatura/humedad y tabla de datos.
 
 ## El modelo de IA (HydroNet-CO)
@@ -21,7 +22,7 @@ Un post-procesamiento estadístico tipo MOS con *machine learning*, entrenado **
 4. Entrena un modelo *hurdle* con **Gradient Boosting** (implementado desde cero, con histogramas, regularización L2, submuestreo y *early stopping*):
    - clasificador → probabilidad de lluvia por hora;
    - regresor (log) → mm que caerían **si llueve**, con corrección de sesgo de Duan.
-5. **Valida** en las últimas ~3 semanas (datos no vistos) y muestra el error frente a cada modelo individual.
+5. **Valida** en las últimas ~3 semanas (datos no vistos) contra cada modelo individual. Si la IA no supera al mejor modelo en ese lugar, mezcla sus predicciones con las de ese modelo en la proporción que mejor funcionó en la validación.
 6. Aplica el modelo a los pronósticos actuales y **fusiona** la probabilidad con >100 miembros de ensambles (ECMWF-ENS, GEFS, ICON-EPS), que también dan la banda de incertidumbre P10–P90.
 
 Si algún servicio no responde, la app degrada con elegancia (por ejemplo, a consenso multi-modelo).

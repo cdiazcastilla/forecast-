@@ -228,6 +228,17 @@ export async function trainLocationModel(lat, lng, onProgress = () => {}, dataBa
     nTest: test.obs.length, testStart: test.t[0], testEnd: test.t[test.t.length - 1],
   };
 
+  // Protección: mezcla óptima (en validación) entre la IA y el mejor modelo individual.
+  // Si la IA ya es la mejor, w = 1 y no cambia nada; si no, se apoya en ese modelo.
+  const bestId = modelIds.reduce((a, b) => (skill.models[b].daily < skill.models[a].daily ? b : a), modelIds[0]);
+  let blend = { id: bestId, w: 1, daily: skill.ai.daily };
+  for (const w of [0, 0.2, 0.4, 0.6, 0.8]) {
+    const mix = test.ai.map((v, k) => w * v + (1 - w) * test.models[bestId][k]);
+    const d = dailyMAE(test.t, mix, test.obs);
+    if (d < blend.daily - 1e-9) blend = { id: bestId, w, daily: d };
+  }
+  skill.blend = blend;
+
   // --- Modelo final con todos los datos ---
   onProgress(0.75, 'Re-entrenando con todo el histórico…');
   await tick();
@@ -246,7 +257,7 @@ export async function trainLocationModel(lat, lng, onProgress = () => {}, dataBa
   const wetMean = wAll.length ? mean(wAll.map((i) => Y[i])) : 0;
 
   return {
-    clf, reg, smear: smearAll, modelIds, skill, importance: imp, nTrain: X.length, truthSource,
+    clf, reg, smear: smearAll, modelIds, skill, importance: imp, nTrain: X.length, truthSource, blend: skill.blend,
     trainStart: T[0], trainEnd: T[T.length - 1], wetFrac, wetMean,
     trees: clf.trees.length + (reg ? reg.trees.length : 0),
   };
@@ -296,8 +307,15 @@ export async function predict(lat, lng, model, onProgress = () => {}) {
       }
     }
     const p = pEns === null ? pAI : sig(0.65 * logit(clamp(pAI, 0.005, 0.995)) + 0.35 * logit(clamp(pEns, 0.005, 0.995)));
+    let expected = p * cond;
+    if (model?.blend && model.blend.w < 1) {
+      const b = model.blend;
+      const mixed = b.w * expected + (1 - b.w) * (vals[modelIds.indexOf(b.id)] ?? expected);
+      if (expected > 1e-6) cond *= mixed / expected; else if (mixed > 0) cond = mixed / Math.max(p, 0.05);
+      expected = p * cond;
+    }
     out.push({
-      time: t, p, pAI, pEns, cond, expected: p * cond,
+      time: t, p, pAI, pEns, cond, expected,
       lo: q10 === null ? 0 : Math.min(q10, p * cond), hi: q90 === null ? cond * 1.8 * p : Math.max(q90, p * cond),
       q50, models: Object.fromEntries(modelIds.map((id, k) => [id, vals[k]])),
     });

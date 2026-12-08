@@ -98,6 +98,7 @@
               <div class="dim" id="next-detail">&nbsp;</div>
             </div>
           </div>
+          <div id="progress" class="progress"><div class="bar"><i id="progress-bar"></i></div><div id="progress-msg" class="dim small">Iniciando…</div></div>
           <div class="totals">
             <div><small>Hoy</small><b id="tot-0">--</b></div>
             <div><small>Mañana</small><b id="tot-1">--</b></div>
@@ -111,27 +112,19 @@
         </section>
       </div>
       <div class="col col-b">
-        <section class="card glass" id="ai-card">
-          <div class="card-head"><span class="eyebrow">Modelo de IA · HydroNet-CO</span></div>
-          <div id="progress" class="progress"><div class="bar"><i id="progress-bar"></i></div><div id="progress-msg" class="dim small">Iniciando…</div></div>
-          <div id="ai-stats" class="ai-stats hidden">
-            <div class="stat"><b id="st-gain">--</b><small>menos error que el mejor modelo individual</small></div>
-            <div class="mini-grid">
-              <div><small>Muestras</small><b id="st-n">--</b></div>
-              <div><small>Árboles</small><b id="st-trees">--</b></div>
-              <div><small>CSI</small><b id="st-csi">--</b></div>
-              <div><small>Brier</small><b id="st-brier">--</b></div>
-            </div>
+        <section class="card glass" id="agro-card">
+          <div class="card-head"><span class="eyebrow">🌱 ¿Qué sembrar aquí?</span><span class="badge" id="agro-badge">analizando…</span></div>
+          <div class="agro-clim" id="agro-clim">
+            <div><small>Piso térmico</small><b id="ag-piso">--</b></div>
+            <div><small>Altitud</small><b id="ag-alt">--</b></div>
+            <div><small>Temp. media</small><b id="ag-temp">--</b></div>
+            <div><small>Lluvia al año</small><b id="ag-rain">--</b></div>
           </div>
-          <div id="truth-src" class="truth-src"></div>
-          <div class="sub-head">Error diario medio (mm) en validación <span class="dim small" id="st-period"></span></div>
-          <div id="skill" class="hbars"></div>
-          <div class="sub-head">Variables más influyentes</div>
-          <div id="importance" class="hbars small"></div>
-          <details class="explain">
-            <summary>¿Cómo funciona?</summary>
-            <p>Para cada lugar que eliges, el sistema descarga ~90 días de pronósticos de hasta 8 modelos globales (ECMWF IFS y AIFS, NOAA GFS, DWD ICON, CMC GEM, JMA, Météo-France, UK Met Office) y los compara con lo que realmente llovió según el satélite <b>NASA GPM IMERG</b> (procesado cada hora por el backend del proyecto; si no está disponible, usa el reanálisis ERA5). Con eso entrena, en tu navegador, un modelo <b>Gradient Boosting</b> en dos etapas: uno estima la <b>probabilidad</b> de lluvia hora a hora y otro los <b>mm que caerían si llueve</b>. Luego valida en las últimas semanas (datos que no vio) y finalmente lo aplica a los pronósticos actuales, fusionando la probabilidad con más de 100 miembros de ensambles (ECMWF-ENS, GEFS, ICON-EPS).</p>
-          </details>
+          <div class="sub-head">Lluvia promedio por mes <span class="dim small">· ▲ mejores meses para sembrar</span></div>
+          <div id="agro-months" class="agro-months"></div>
+          <div class="sub-head">Cultivos más aptos para este clima</div>
+          <div id="agro-list" class="agro-list"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+          <p class="agro-note">Orientativo: según clima (ERA5-Land 2015–2024) y altitud. No considera suelo, pendiente, riego ni mercado; confírmalo con un agrónomo o con AGROSAVIA.</p>
         </section>
       </div>
       <section class="dock glass" id="dock">
