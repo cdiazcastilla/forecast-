@@ -310,12 +310,20 @@ def main(argv=None):
     ap.add_argument("--backfill-budget-min", type=float, default=float(os.environ.get("BACKFILL_BUDGET_MIN", 300)))
     args = ap.parse_args(argv)
 
+    # GitHub Actions pasa los secretos no definidos como cadenas vacías: earthaccess intentaría
+    # usar un token vacío en lugar de usuario/contraseña. Se eliminan las variables vacías.
+    for var in ("EARTHDATA_TOKEN", "EARTHDATA_USERNAME", "EARTHDATA_PASSWORD"):
+        if var in os.environ and not os.environ[var].strip():
+            del os.environ[var]
+
     if not (os.environ.get("EARTHDATA_TOKEN") or (os.environ.get("EARTHDATA_USERNAME") and os.environ.get("EARTHDATA_PASSWORD"))):
         log("No hay credenciales de NASA Earthdata (EARTHDATA_USERNAME/PASSWORD). Se omite la ingesta.")
         return 0
 
     st = State(Path(args.state))
-    fresh = not st.load()
+    st.load()
+    # "relleno inicial" mientras falte más de la mitad de la historia (presupuesto de tiempo largo)
+    fresh = st.hist is None or np.isfinite(st.hist).any(axis=(1, 2)).mean() < 0.5
     status = 0
     try:
         status = ingest(st, fresh, args)
