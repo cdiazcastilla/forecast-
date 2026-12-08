@@ -10,9 +10,6 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
 </head>
 <body>
-  <div id="globe"></div>
-  <div class="vignette"></div>
-
   <header class="topbar glass">
     <div class="brand">
       <svg viewBox="0 0 64 64" class="logo"><circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="2.5" opacity=".5"/><path d="M20 40c-5 0-8-3-8-7s3-7 8-7c1-5 5-8 10-8 6 0 10 4 10 9 4 0 7 3 7 6.5S44 40 40 40z" fill="currentColor"/><path d="M24 46l-2 5M32 46l-2 5M40 46l-2 5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
@@ -33,108 +30,122 @@
     </div>
   </header>
 
-  <aside class="panel left">
-    <section class="card glass" id="now-card">
-      <div class="card-head"><span class="eyebrow">Ahora</span><span id="loc-name" class="loc">—</span></div>
-      <div class="now">
-        <div class="now-temp"><span id="now-temp">--</span><sup>°C</sup></div>
-        <div class="now-desc">
-          <div id="now-icon" class="wx-icon"></div>
-          <div id="now-text">—</div>
-          <div id="now-feels" class="dim">—</div>
+
+
+  <main class="layout">
+    <section class="globe-card glass" id="globe-card">
+      <div id="globe"></div>
+      <div class="vignette"></div>
+      <div class="globe-tools">
+        <button id="zoom-in" class="tool" title="Acercar">+</button>
+        <button id="zoom-out" class="tool" title="Alejar">−</button>
+        <button id="center-co" class="tool" title="Centrar Colombia">⌖</button>
+        <button id="rotate" class="tool on" title="Rotación automática">⟳</button>
+        <button id="fullscreen" class="tool" title="Pantalla completa">⛶</button>
+      </div>
+      <div class="map-controls">
+        <div class="seg" id="layer-seg">
+          <button data-layer="forecast" class="on">Pronóstico</button>
+          <button data-layer="observed">Observado IDEAM</button>
+          <button data-layer="none">Ninguno</button>
+        </div>
+        <label class="toggle"><input type="checkbox" id="clouds" checked /><span></span>Nubes GOES</label>
+        <div class="timeline" id="timeline">
+          <button id="play" class="btn icon" title="Animar">▶</button>
+          <input type="range" id="time" min="0" max="71" value="0" />
+          <div class="time-label"><b id="time-label">--</b><small id="time-mode">acumulado 3 h</small></div>
+        </div>
+        <div class="legend">
+          <span>mm</span>
+          <i class="lg-bar"></i>
+          <span class="lg-ticks"><em>0</em><em>1</em><em>3</em><em>8</em><em>20</em><em>40+</em></span>
         </div>
       </div>
-      <div class="kv-grid">
-        <div><small>Lluvia actual</small><b id="now-rain">--</b></div>
-        <div><small>Humedad</small><b id="now-rh">--</b></div>
-        <div><small>Viento</small><b id="now-wind">--</b></div>
-        <div><small>Presión</small><b id="now-p">--</b></div>
-        <div><small>Nubosidad</small><b id="now-cloud">--</b></div>
-        <div><small>Punto rocío</small><b id="now-dew">--</b></div>
-      </div>
     </section>
+    <div class="dash">
+      <div class="col col-a">
+        <section class="card glass" id="now-card">
+          <div class="card-head"><span class="eyebrow">Ahora</span><span id="loc-name" class="loc">—</span></div>
+          <div class="now">
+            <div class="now-temp"><span id="now-temp">--</span><sup>°C</sup></div>
+            <div class="now-desc">
+              <div id="now-icon" class="wx-icon"></div>
+              <div id="now-text">—</div>
+              <div id="now-feels" class="dim">—</div>
+            </div>
+          </div>
+          <div class="kv-grid">
+            <div><small>Lluvia actual</small><b id="now-rain">--</b></div>
+            <div><small>Humedad</small><b id="now-rh">--</b></div>
+            <div><small>Viento</small><b id="now-wind">--</b></div>
+            <div><small>Presión</small><b id="now-p">--</b></div>
+            <div><small>Nubosidad</small><b id="now-cloud">--</b></div>
+            <div><small>Punto rocío</small><b id="now-dew">--</b></div>
+          </div>
+        </section>
 
-    <section class="card glass hero" id="next-card">
-      <div class="card-head"><span class="eyebrow">Próxima lluvia · IA</span><span class="badge" id="ai-badge">entrenando…</span></div>
-      <div class="next">
-        <div class="ring-wrap">
-          <svg viewBox="0 0 120 120" class="ring"><circle cx="60" cy="60" r="50" class="ring-bg"/><circle cx="60" cy="60" r="50" class="ring-fg" id="ring-fg"/></svg>
-          <div class="ring-center"><b id="p24">--</b><small>prob. 24 h</small></div>
+        <section class="card glass hero" id="next-card">
+          <div class="card-head"><span class="eyebrow">Próxima lluvia · IA</span><span class="badge" id="ai-badge">entrenando…</span></div>
+          <div class="next">
+            <div class="ring-wrap">
+              <svg viewBox="0 0 120 120" class="ring"><circle cx="60" cy="60" r="50" class="ring-bg"/><circle cx="60" cy="60" r="50" class="ring-fg" id="ring-fg"/></svg>
+              <div class="ring-center"><b id="p24">--</b><small>prob. 24 h</small></div>
+            </div>
+            <div class="next-info">
+              <div id="next-when" class="next-when">Calculando…</div>
+              <div class="next-mm"><b id="next-mm">--</b><span> mm si llueve</span></div>
+              <div class="dim" id="next-detail">&nbsp;</div>
+            </div>
+          </div>
+          <div class="totals">
+            <div><small>Hoy</small><b id="tot-0">--</b></div>
+            <div><small>Mañana</small><b id="tot-1">--</b></div>
+            <div><small>7 días</small><b id="tot-7">--</b></div>
+          </div>
+        </section>
+
+        <section class="card glass" id="windows-card">
+          <div class="card-head"><span class="eyebrow">¿Cuándo lloverá?</span><span class="dim small">ventanas con prob. ≥ 35%</span></div>
+          <div id="windows" class="windows"><div class="skeleton"></div><div class="skeleton"></div></div>
+        </section>
+      </div>
+      <div class="col col-b">
+        <section class="card glass" id="ai-card">
+          <div class="card-head"><span class="eyebrow">Modelo de IA · HydroNet-CO</span></div>
+          <div id="progress" class="progress"><div class="bar"><i id="progress-bar"></i></div><div id="progress-msg" class="dim small">Iniciando…</div></div>
+          <div id="ai-stats" class="ai-stats hidden">
+            <div class="stat"><b id="st-gain">--</b><small>menos error que el mejor modelo individual</small></div>
+            <div class="mini-grid">
+              <div><small>Muestras</small><b id="st-n">--</b></div>
+              <div><small>Árboles</small><b id="st-trees">--</b></div>
+              <div><small>CSI</small><b id="st-csi">--</b></div>
+              <div><small>Brier</small><b id="st-brier">--</b></div>
+            </div>
+          </div>
+          <div class="sub-head">Error diario medio (mm) en validación <span class="dim small" id="st-period"></span></div>
+          <div id="skill" class="hbars"></div>
+          <div class="sub-head">Variables más influyentes</div>
+          <div id="importance" class="hbars small"></div>
+          <details class="explain">
+            <summary>¿Cómo funciona?</summary>
+            <p>Para cada lugar que eliges, el sistema descarga ~90 días de pronósticos de hasta 8 modelos globales (ECMWF IFS y AIFS, NOAA GFS, DWD ICON, CMC GEM, JMA, Météo-France, UK Met Office) y los compara con lo que realmente llovió según el reanálisis ERA5. Con eso entrena, en tu navegador, un modelo <b>Gradient Boosting</b> en dos etapas: uno estima la <b>probabilidad</b> de lluvia hora a hora y otro los <b>mm que caerían si llueve</b>. Luego valida en las últimas semanas (datos que no vio) y finalmente lo aplica a los pronósticos actuales, fusionando la probabilidad con más de 100 miembros de ensambles (ECMWF-ENS, GEFS, ICON-EPS).</p>
+          </details>
+        </section>
+      </div>
+      <section class="dock glass" id="dock">
+        <div class="dock-tabs">
+          <button data-tab="hourly" class="on">Próximas 72 h</button>
+          <button data-tab="daily">16 días</button>
+          <button data-tab="models">Modelos</button>
+          <button data-tab="temp">Temperatura</button>
+          <button data-tab="table">Tabla</button>
+          <span class="spacer"></span>
+          <span class="dim small" id="dock-note"></span>
         </div>
-        <div class="next-info">
-          <div id="next-when" class="next-when">Calculando…</div>
-          <div class="next-mm"><b id="next-mm">--</b><span> mm si llueve</span></div>
-          <div class="dim" id="next-detail">&nbsp;</div>
-        </div>
-      </div>
-      <div class="totals">
-        <div><small>Hoy</small><b id="tot-0">--</b></div>
-        <div><small>Mañana</small><b id="tot-1">--</b></div>
-        <div><small>7 días</small><b id="tot-7">--</b></div>
-      </div>
-    </section>
-
-    <section class="card glass" id="windows-card">
-      <div class="card-head"><span class="eyebrow">¿Cuándo lloverá?</span><span class="dim small">ventanas con prob. ≥ 35%</span></div>
-      <div id="windows" class="windows"><div class="skeleton"></div><div class="skeleton"></div></div>
-    </section>
-  </aside>
-
-  <aside class="panel right">
-    <section class="card glass" id="ai-card">
-      <div class="card-head"><span class="eyebrow">Modelo de IA · HydroNet-CO</span></div>
-      <div id="progress" class="progress"><div class="bar"><i id="progress-bar"></i></div><div id="progress-msg" class="dim small">Iniciando…</div></div>
-      <div id="ai-stats" class="ai-stats hidden">
-        <div class="stat"><b id="st-gain">--</b><small>menos error que el mejor modelo individual</small></div>
-        <div class="mini-grid">
-          <div><small>Muestras</small><b id="st-n">--</b></div>
-          <div><small>Árboles</small><b id="st-trees">--</b></div>
-          <div><small>CSI</small><b id="st-csi">--</b></div>
-          <div><small>Brier</small><b id="st-brier">--</b></div>
-        </div>
-      </div>
-      <div class="sub-head">Error diario medio (mm) en validación <span class="dim small" id="st-period"></span></div>
-      <div id="skill" class="hbars"></div>
-      <div class="sub-head">Variables más influyentes</div>
-      <div id="importance" class="hbars small"></div>
-      <details class="explain">
-        <summary>¿Cómo funciona?</summary>
-        <p>Para cada lugar que eliges, el sistema descarga ~90 días de pronósticos de hasta 8 modelos globales (ECMWF IFS y AIFS, NOAA GFS, DWD ICON, CMC GEM, JMA, Météo-France, UK Met Office) y los compara con lo que realmente llovió según el reanálisis ERA5. Con eso entrena, en tu navegador, un modelo <b>Gradient Boosting</b> en dos etapas: uno estima la <b>probabilidad</b> de lluvia hora a hora y otro los <b>mm que caerían si llueve</b>. Luego valida en las últimas semanas (datos que no vio) y finalmente lo aplica a los pronósticos actuales, fusionando la probabilidad con más de 100 miembros de ensambles (ECMWF-ENS, GEFS, ICON-EPS).</p>
-      </details>
-    </section>
-  </aside>
-
-  <div class="map-controls glass">
-    <div class="seg" id="layer-seg">
-      <button data-layer="forecast" class="on">Pronóstico</button>
-      <button data-layer="observed">Observado IDEAM</button>
-      <button data-layer="none">Ninguno</button>
+        <div class="dock-body"><div id="chart" class="chart"></div></div>
+      </section>
     </div>
-    <label class="toggle"><input type="checkbox" id="clouds" checked /><span></span>Nubes GOES</label>
-    <div class="timeline" id="timeline">
-      <button id="play" class="btn icon" title="Animar">▶</button>
-      <input type="range" id="time" min="0" max="71" value="0" />
-      <div class="time-label"><b id="time-label">--</b><small id="time-mode">acumulado 3 h</small></div>
-    </div>
-    <div class="legend">
-      <span>mm</span>
-      <i class="lg-bar"></i>
-      <span class="lg-ticks"><em>0</em><em>1</em><em>3</em><em>8</em><em>20</em><em>40+</em></span>
-    </div>
-  </div>
-
-  <section class="dock glass" id="dock">
-    <div class="dock-tabs">
-      <button data-tab="hourly" class="on">Próximas 72 h</button>
-      <button data-tab="daily">16 días</button>
-      <button data-tab="models">Modelos</button>
-      <button data-tab="temp">Temperatura</button>
-      <button data-tab="table">Tabla</button>
-      <span class="spacer"></span>
-      <span class="dim small" id="dock-note"></span>
-    </div>
-    <div class="dock-body"><div id="chart" class="chart"></div></div>
-  </section>
+  </main>
 
   <div id="toast" class="toast"></div>
   <script type="module" src="/src/main.js"></script>

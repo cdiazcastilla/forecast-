@@ -40,6 +40,18 @@ const globe = await createGlobe($('globe'), { onPick: (p) => pickPoint(p) });
 globe.onCloudStatus = (ok) => { if (!ok) { $('clouds').checked = false; $('clouds').disabled = true; } };
 $('clouds').addEventListener('change', (e) => globe.setClouds(e.target.checked));
 
+// controles del globo
+$('zoom-in').onclick = () => globe.zoom(0.65);
+$('zoom-out').onclick = () => globe.zoom(1.5);
+$('center-co').onclick = () => globe.home();
+$('rotate').onclick = (e) => { const on = !e.currentTarget.classList.contains('on'); e.currentTarget.classList.toggle('on', on); globe.setAutoRotate(on); toast(on ? 'Rotación automática activada' : 'Rotación automática desactivada', 1500); };
+$('fullscreen').onclick = () => {
+  const card = $('globe-card');
+  if (document.fullscreenElement) document.exitFullscreen();
+  else card.requestFullscreen?.().catch(() => toast('Tu navegador no permite pantalla completa aquí.'));
+};
+document.addEventListener('fullscreenchange', () => { $('fullscreen').classList.toggle('on', !!document.fullscreenElement); setTimeout(() => globe.resize(), 50); });
+
 function pickPoint(p) {
   const { minLat, maxLat, minLng, maxLng } = COLOMBIA_BBOX;
   if (p.lat < minLat - 1 || p.lat > maxLat + 1 || p.lng < minLng - 1 || p.lng > maxLng + 1) {
@@ -63,14 +75,14 @@ worker.onmessage = (e) => {
 };
 
 // ---------- carga de ubicación ----------
-async function selectLocation(loc) {
+async function selectLocation(loc, { fly = true } = {}) {
   state.loc = loc;
   state.result = null;
   const id = ++state.reqId;
   location.hash = `${loc.lat.toFixed(4)},${loc.lng.toFixed(4)},${encodeURIComponent(loc.name)}`;
   $('loc-name').textContent = loc.dep ? `${loc.name} · ${loc.dep}` : loc.name;
   globe.setSelected(loc);
-  globe.flyTo(loc);
+  if (fly) globe.flyTo(loc);
   resetAI();
   worker.postMessage({ id, lat: loc.lat, lng: loc.lng });
   try {
@@ -321,5 +333,5 @@ const fromHash = (() => {
   if (!lat || !lng || Number.isNaN(+lat)) return null;
   return { lat: +lat, lng: +lng, name: decodeURIComponent(name || 'Ubicación'), dep: '' };
 })();
-selectLocation(fromHash || DEFAULT_CITY);
+selectLocation(fromHash || DEFAULT_CITY, { fly: false });
 loadGrid();

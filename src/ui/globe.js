@@ -33,6 +33,7 @@ export async function createGlobe(el, { onPick }) {
   const neighbors = countries.filter((f) => ['218', '604', '076', '862', '591', '188', '558', '340'].includes(f.id));
 
   const globe = new Globe(el, { animateIn: true })
+    .width(el.clientWidth).height(el.clientHeight)
     .globeImageUrl(`${BASE}textures/earth-blue-marble.jpg`)
     .bumpImageUrl(`${BASE}textures/earth-topology.png`)
     .backgroundImageUrl(`${BASE}textures/night-sky.png`)
@@ -69,10 +70,22 @@ export async function createGlobe(el, { onPick }) {
   lights.forEach((l) => { if (l.type === 'DirectionalLight') l.intensity = 2.6; if (l.type === 'AmbientLight') l.intensity = 0.9; });
 
   const ctrl = globe.controls();
-  ctrl.autoRotate = false; ctrl.enableDamping = true; ctrl.minDistance = 130; ctrl.maxDistance = 600;
+  ctrl.autoRotate = false; ctrl.autoRotateSpeed = 0.35; ctrl.enableDamping = true; ctrl.minDistance = 125; ctrl.maxDistance = 650;
+
+  // Rotación automática: sólo cuando el usuario lleva un rato sin tocar el globo.
+  const IDLE_MS = 12000;
+  let rotateEnabled = true, idleTimer = null;
+  const armIdle = () => {
+    ctrl.autoRotate = false;
+    clearTimeout(idleTimer);
+    if (rotateEnabled) idleTimer = setTimeout(() => { ctrl.autoRotate = true; }, IDLE_MS);
+  };
+  ctrl.addEventListener('start', armIdle);
+  armIdle();
 
   globe.pointOfView({ lat: 22, lng: -40, altitude: 3.2 });
-  setTimeout(() => globe.pointOfView({ lat: 1.2, lng: -73.8, altitude: 0.62 }, 3200), 600);
+  const HOME = { lat: 6, lng: -72, altitude: 1.8 }; // planeta completo con Colombia al frente
+  setTimeout(() => globe.pointOfView(HOME, 3200), 600);
 
   // Capa de nubes: infrarrojo GOES-East (tiempo casi real, NASA GIBS)
   let clouds = null;
@@ -107,7 +120,14 @@ export async function createGlobe(el, { onPick }) {
     setSelected(p) {
       globe.ringsData([{ lat: p.lat, lng: p.lng }]);
     },
-    flyTo(p, alt = 0.5) { globe.pointOfView({ lat: p.lat - 3, lng: p.lng, altitude: alt }, 1600); },
+    flyTo(p, alt = 1.15) { armIdle(); globe.pointOfView({ lat: p.lat, lng: p.lng, altitude: alt }, 1600); },
+    home() { armIdle(); globe.pointOfView(HOME, 1200); },
+    zoom(factor) {
+      armIdle();
+      const pov = globe.pointOfView();
+      globe.pointOfView({ ...pov, altitude: Math.min(5.5, Math.max(0.25, pov.altitude * factor)) }, 450);
+    },
+    setAutoRotate(v) { rotateEnabled = v; if (!v) { ctrl.autoRotate = false; clearTimeout(idleTimer); } else ctrl.autoRotate = true; },
     setClouds(v) { state.clouds = v; if (clouds) clouds.visible = v; },
     showForecast(cells) {
       globe.pointsData(cells)
@@ -126,6 +146,6 @@ export async function createGlobe(el, { onPick }) {
     clearPoints() { globe.pointsData([]); },
     resize() { globe.width(el.clientWidth).height(el.clientHeight); },
   };
-  window.addEventListener('resize', () => api.resize());
+  new ResizeObserver(() => api.resize()).observe(el);
   return api;
 }
