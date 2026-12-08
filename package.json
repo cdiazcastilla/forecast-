@@ -1,0 +1,30 @@
+{
+  "name": "nimbus-co",
+  "version": "1.0.0",
+  "description": "Plataforma de predicción de lluvia para Colombia con IA",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cdiazcastilla/forecast-.git"
+  },
+  "bugs": {
+    "url": "https://github.com/cdiazcastilla/forecast-/issues"
+  },
+  "homepage": "https://github.com/cdiazcastilla/forecast-#readme",
+  "dependencies": {
+    "d3": "^7.9.2",
+    "globe.gl": "^2.46.2",
+    "three": "^0.187.0",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
+  },
+  "private": true,
+  "type": "module"
+}

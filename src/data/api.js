@@ -1,0 +1,168 @@
+// Acceso a datos en tiempo real: Open-Meteo (modelos NWP globales, ensambles, reanálisis ERA5),
+// IDEAM (estaciones pluviométricas vía datos.gov.co) y NASA GIBS (satélite GOES-East).
+
+const TZ = 'America/Bogota';
+const OM = 'https://api.open-meteo.com/v1/forecast';
+const OM_HIST = 'https://historical-forecast-api.open-meteo.com/v1/forecast';
+const OM_ARCHIVE = 'https://archive-api.open-meteo.com/v1/archive';
+const OM_ENS = 'https://ensemble-api.open-meteo.com/v1/ensemble';
+const OM_GEO = 'https://geocoding-api.open-meteo.com/v1/search';
+
+// Modelos deterministas globales que alimentan el modelo de IA (stacking).
+// Se piden en cascada: si el servidor rechaza alguno, se cae a la siguiente lista.
+export const MODEL_SETS = [
+  ['ecmwf_ifs025', 'ecmwf_aifs025_single', 'gfs_seamless', 'icon_seamless', 'gem_seamless', 'jma_seamless', 'meteofrance_seamless', 'ukmo_seamless'],
+  ['ecmwf_ifs025', 'gfs_seamless', 'icon_seamless', 'gem_seamless', 'jma_seamless', 'meteofrance_seamless', 'ukmo_seamless'],
+  ['ecmwf_ifs025', 'gfs_seamless', 'icon_seamless', 'gem_seamless', 'jma_seamless'],
+  ['ecmwf_ifs025', 'gfs_seamless', 'icon_seamless'],
+];
+
+export const MODEL_LABELS = {
+  ecmwf_ifs025: 'ECMWF IFS',
+  ecmwf_aifs025_single: 'ECMWF AIFS (IA)',
+  gfs_seamless: 'NOAA GFS',
+  icon_seamless: 'DWD ICON',
+  gem_seamless: 'CMC GEM',
+  jma_seamless: 'JMA GSM',
+  meteofrance_seamless: 'Météo-France',
+  ukmo_seamless: 'UK Met Office',
+};
+
+export const PREDICTOR_VARS = ['precipitation', 'relative_humidity_2m', 'cloud_cover', 'cape'];
+
+const cache = new Map();
+
+async function getJSON(url, { ttl = 10 * 60 * 1000, signal } = {}) {
+  const hit = cache.get(url);
+  if (hit && Date.now() - hit.t < ttl) return hit.v;
+  const res = await fetch(url, { signal });
+  let body;
+  try { body = await res.json(); } catch { body = null; }
+  if (!res.ok || (body && body.error)) {
+    const err = new Error((body && body.reason) || `HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  cache.set(url, { t: Date.now(), v: body });
+  return body;
+}
+
+const qs = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null)
+  .map(([k, v]) => `${k}=${encodeURIComponent(Array.isArray(v) ? v.join(',') : v)}`).join('&');
+
+export const isoDate = (d) => {
+  const z = new Date(d.getTime() - 5 * 3600e3); // fecha local Colombia (UTC-5, sin DST)
+  return z.toISOString().slice(0, 10);
+};
+
+/** Condiciones actuales + pronóstico horario y diario (best match) para la UI. */
+export function fetchOverview(lat, lng) {
+  return getJSON(`${OM}?${qs({
+    latitude: lat.toFixed(4), longitude: lng.toFixed(4), timezone: TZ,
+    current: ['temperature_2m', 'relative_humidity_2m', 'apparent_temperature', 'precipitation', 'rain', 'weather_code',
+      'cloud_cover', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'pressure_msl', 'is_day', 'dew_point_2m'],
+    hourly: ['temperature_2m', 'relative_humidity_2m', 'precipitation_probability', 'precipitation', 'weather_code',
+      'cloud_cover', 'wind_speed_10m', 'cape', 'visibility'],
+    daily: ['weather_code', 'temperature_2m_max', 'temperature_2m_min', 'precipitation_sum', 'precipitation_hours',
+      'precipitation_probability_max', 'sunrise', 'sunset', 'uv_index_max', 'wind_speed_10m_max'],
+    forecast_days: 16, past_days: 1,
+  })}`, { ttl: 5 * 60 * 1000 });
+}
+
+async function withModelFallback(build) {
+  let lastErr;
+  for (const models of MODEL_SETS) {
+    try {
+      const data = await getJSON(build(models));
+      return { data, models };
+    } catch (e) {
+      lastErr = e;
+      if (e.status && e.status !== 400) throw e; // sólo 400 = modelo/variable no soportado
+    }
+  }
+  throw lastErr;
+}
+
+/** Pronóstico multi-modelo (features del modelo de IA para el futuro). */
+export function fetchMultiModelForecast(lat, lng) {
+  return withModelFallback((models) => `${OM}?${qs({
+    latitude: lat.toFixed(4), longitude: lng.toFixed(4), timezone: TZ,
+    hourly: PREDICTOR_VARS, models, forecast_days: 7, past_days: 2,
+  })}`);
+}
+
+/** Pronósticos históricos de los mismos modelos (features de entrenamiento). */
+export function fetchHistoricalForecasts(lat, lng, start, end) {
+  return withModelFallback((models) => `${OM_HIST}?${qs({
+    latitude: lat.toFixed(4), longitude: lng.toFixed(4), timezone: TZ,
+    hourly: PREDICTOR_VARS, models, start_date: start, end_date: end,
+  })}`);
+}
+
+/** Verdad terreno para entrenar: reanálisis ERA5 / ERA5-Land. */
+export function fetchReanalysis(lat, lng, start, end) {
+  return getJSON(`${OM_ARCHIVE}?${qs({
+    latitude: lat.toFixed(4), longitude: lng.toFixed(4), timezone: TZ,
+    hourly: ['precipitation'], start_date: start, end_date: end,
+  })}`, { ttl: 6 * 3600e3 });
+}
+
+/** Ensambles probabilísticos (ECMWF ENS 51, GEFS 31, ICON-EPS 40 miembros). */
+export async function fetchEnsemble(lat, lng) {
+  const sets = [['ecmwf_ifs025', 'gfs025', 'icon_seamless'], ['ecmwf_ifs025', 'gfs025'], ['gfs025']];
+  let lastErr;
+  for (const models of sets) {
+    try {
+      return await getJSON(`${OM_ENS}?${qs({
+        latitude: lat.toFixed(4), longitude: lng.toFixed(4), timezone: TZ,
+        hourly: ['precipitation'], models, forecast_days: 7,
+      })}`);
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+
+/** Campo nacional: múltiples coordenadas en una sola petición (troceado). */
+export async function fetchGrid(points, { hours = 72 } = {}) {
+  const chunks = [];
+  for (let i = 0; i < points.length; i += 90) chunks.push(points.slice(i, i + 90));
+  const results = await Promise.all(chunks.map((c) => getJSON(`${OM}?${qs({
+    latitude: c.map((p) => p.lat.toFixed(2)), longitude: c.map((p) => p.lng.toFixed(2)), timezone: TZ,
+    hourly: ['precipitation', 'precipitation_probability'], forecast_hours: hours, past_hours: 0,
+  })}`, { ttl: 15 * 60 * 1000 }).then((r) => (Array.isArray(r) ? r : [r]))));
+  return results.flat();
+}
+
+export async function geocode(name) {
+  if (!name || name.length < 2) return [];
+  const r = await getJSON(`${OM_GEO}?${qs({ name, count: 8, language: 'es', countryCode: 'CO', format: 'json' })}`);
+  return (r.results || []).map((x) => ({ name: x.name, dep: x.admin1 || '', lat: x.latitude, lng: x.longitude, elev: x.elevation }));
+}
+
+/**
+ * Precipitación observada por estaciones automáticas del IDEAM (datos abiertos, Socrata).
+ * Suma por estación en la ventana reciente. Puede tener retraso de publicación.
+ */
+export async function fetchIdeamObserved(hoursBack = 24) {
+  const since = new Date(Date.now() - 5 * 3600e3 - hoursBack * 3600e3).toISOString().slice(0, 19);
+  const soql = {
+    $select: 'codigoestacion,nombreestacion,municipio,departamento,latitud,longitud,sum(valorobservado) as mm,max(fechaobservacion) as ultima',
+    $where: `fechaobservacion > '${since}'`,
+    $group: 'codigoestacion,nombreestacion,municipio,departamento,latitud,longitud',
+    $limit: 5000,
+  };
+  const r = await getJSON(`https://www.datos.gov.co/resource/s54a-sgyg.json?${qs(soql)}`, { ttl: 20 * 60 * 1000 });
+  return r.map((s) => ({
+    id: s.codigoestacion, name: s.nombreestacion, mun: s.municipio, dep: s.departamento,
+    lat: +s.latitud, lng: +s.longitud, mm: +s.mm, last: s.ultima,
+  })).filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng) && Number.isFinite(s.mm) && s.mm >= 0 && s.mm < 600);
+}
+
+/** Imagen infrarroja GOES-East (topes nubosos) desde NASA GIBS, proyección equirectangular global. */
+export function goesCloudUrl() {
+  return 'https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?' + qs({
+    SERVICE: 'WMS', REQUEST: 'GetMap', VERSION: '1.3.0', LAYERS: 'GOES-East_ABI_Band13_Clean_Infrared',
+    STYLES: '', FORMAT: 'image/png', TRANSPARENT: 'true', CRS: 'EPSG:4326', BBOX: '-90,-180,90,180',
+    WIDTH: 2048, HEIGHT: 1024,
+  });
+}

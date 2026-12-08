@@ -1,0 +1,325 @@
+import './style.css';
+import { createGlobe } from './ui/globe.js';
+import { hourlyChart, dailyChart, modelsChart, tempChart, hbars } from './ui/charts.js';
+import { CITIES, DEFAULT_CITY, COLOMBIA_BBOX } from './data/cities.js';
+import { fetchOverview, fetchGrid, fetchIdeamObserved, geocode, MODEL_LABELS } from './data/api.js';
+import { intensityLabel } from './ai/model.js';
+
+const $ = (id) => document.getElementById(id);
+const state = { loc: null, overview: null, result: null, tab: 'hourly', grid: null, gridTimes: [], t: 0, layer: 'forecast', observed: null, reqId: 0 };
+
+// ---------- utilidades ----------
+const WMO = {
+  0: ['Despejado', '☀️', '🌙'], 1: ['Mayormente despejado', '🌤️', '🌙'], 2: ['Parcialmente nublado', '⛅', '☁️'], 3: ['Nublado', '☁️', '☁️'],
+  45: ['Niebla', '🌫️'], 48: ['Niebla con escarcha', '🌫️'], 51: ['Llovizna ligera', '🌦️'], 53: ['Llovizna', '🌦️'], 55: ['Llovizna densa', '🌧️'],
+  61: ['Lluvia ligera', '🌦️'], 63: ['Lluvia moderada', '🌧️'], 65: ['Lluvia fuerte', '🌧️'], 66: ['Lluvia helada', '🌧️'], 67: ['Lluvia helada fuerte', '🌧️'],
+  71: ['Nieve ligera', '🌨️'], 73: ['Nieve', '🌨️'], 75: ['Nieve fuerte', '❄️'], 77: ['Granizo fino', '🌨️'],
+  80: ['Chubascos ligeros', '🌦️'], 81: ['Chubascos', '🌧️'], 82: ['Chubascos violentos', '⛈️'], 85: ['Chubascos de nieve', '🌨️'], 86: ['Chubascos de nieve', '🌨️'],
+  95: ['Tormenta eléctrica', '⛈️'], 96: ['Tormenta con granizo', '⛈️'], 99: ['Tormenta fuerte con granizo', '⛈️'],
+};
+const wx = (code, isDay = 1) => { const w = WMO[code] || ['—', '🌡️']; return { text: w[0], icon: (!isDay && w[2]) || w[1] }; };
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const parse = (t) => new Date(t + ':00');
+const hh = (t) => t.slice(11, 16);
+const bogotaNow = () => new Date(Date.now() - 5 * 3600e3);
+const todayKey = () => bogotaNow().toISOString().slice(0, 10);
+function dayWord(t) {
+  const d = t.slice(0, 10), today = todayKey();
+  const tomorrow = new Date(bogotaNow().getTime() + 86400e3).toISOString().slice(0, 10);
+  if (d === today) return 'Hoy';
+  if (d === tomorrow) return 'Mañana';
+  const dt = parse(t); return `${DIAS[dt.getDay()][0].toUpperCase()}${DIAS[dt.getDay()].slice(1)} ${dt.getDate()}`;
+}
+const fmtMM = (v) => (v < 0.1 ? '0' : v < 10 ? v.toFixed(1) : Math.round(v).toString());
+function toast(msg, ms = 3500) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); }
+function setLive(kind, text) { const l = document.querySelector('.live'); l.className = `live ${kind}`; $('live-text').textContent = text; }
+const dist = (a, b) => Math.hypot(a.lat - b.lat, (a.lng - b.lng) * Math.cos((a.lat * Math.PI) / 180)) * 111;
+
+// ---------- globo ----------
+const globe = await createGlobe($('globe'), { onPick: (p) => pickPoint(p) });
+globe.onCloudStatus = (ok) => { if (!ok) { $('clouds').checked = false; $('clouds').disabled = true; } };
+$('clouds').addEventListener('change', (e) => globe.setClouds(e.target.checked));
+
+function pickPoint(p) {
+  const { minLat, maxLat, minLng, maxLng } = COLOMBIA_BBOX;
+  if (p.lat < minLat - 1 || p.lat > maxLat + 1 || p.lng < minLng - 1 || p.lng > maxLng + 1) {
+    toast('Selecciona un punto dentro de Colombia 🇨🇴');
+    return;
+  }
+  if (p.name) return selectLocation(p);
+  const near = CITIES.reduce((a, c) => (dist(c, p) < dist(a, p) ? c : a), CITIES[0]);
+  const d = dist(near, p);
+  selectLocation({ lat: p.lat, lng: p.lng, name: d < 12 ? near.name : `${p.lat.toFixed(2)}°, ${p.lng.toFixed(2)}°`, dep: d < 12 ? near.dep : `a ${Math.round(d)} km de ${near.name}` });
+}
+
+// ---------- worker de IA ----------
+const worker = new Worker(new URL('./ai/worker.js', import.meta.url), { type: 'module' });
+worker.onmessage = (e) => {
+  const m = e.data;
+  if (m.id !== state.reqId) return;
+  if (m.type === 'progress') { $('progress-bar').style.width = `${Math.round(m.p * 100)}%`; $('progress-msg').textContent = m.msg; }
+  else if (m.type === 'result') { state.result = m.result; renderAI(); }
+  else if (m.type === 'error') { $('progress-msg').textContent = `Error: ${m.error}`; setLive('err', 'Error de datos'); toast('No se pudo obtener el pronóstico. Reintenta en un momento.'); }
+};
+
+// ---------- carga de ubicación ----------
+async function selectLocation(loc) {
+  state.loc = loc;
+  state.result = null;
+  const id = ++state.reqId;
+  location.hash = `${loc.lat.toFixed(4)},${loc.lng.toFixed(4)},${encodeURIComponent(loc.name)}`;
+  $('loc-name').textContent = loc.dep ? `${loc.name} · ${loc.dep}` : loc.name;
+  globe.setSelected(loc);
+  globe.flyTo(loc);
+  resetAI();
+  worker.postMessage({ id, lat: loc.lat, lng: loc.lng });
+  try {
+    setLive('', 'Actualizando…');
+    const ov = await fetchOverview(loc.lat, loc.lng);
+    if (id !== state.reqId) return;
+    state.overview = ov;
+    renderNow();
+    setLive('ok', `En vivo · ${hh(ov.current.time)}`);
+    if (state.tab === 'temp' || state.tab === 'daily') renderDock();
+  } catch (err) {
+    setLive('err', 'Sin conexión a datos');
+    toast('No se pudieron cargar las condiciones actuales.');
+  }
+}
+
+function renderNow() {
+  const c = state.overview.current;
+  const w = wx(c.weather_code, c.is_day);
+  $('now-temp').textContent = Math.round(c.temperature_2m);
+  $('now-icon').textContent = w.icon;
+  $('now-text').textContent = w.text;
+  $('now-feels').textContent = `Sensación ${Math.round(c.apparent_temperature)}°`;
+  $('now-rain').textContent = `${c.precipitation.toFixed(1)} mm`;
+  $('now-rh').textContent = `${c.relative_humidity_2m}%`;
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+  $('now-wind').textContent = `${Math.round(c.wind_speed_10m)} km/h ${dirs[Math.round(c.wind_direction_10m / 45) % 8]}`;
+  $('now-p').textContent = `${Math.round(c.pressure_msl)} hPa`;
+  $('now-cloud').textContent = `${c.cloud_cover}%`;
+  $('now-dew').textContent = `${Math.round(c.dew_point_2m)}°`;
+}
+
+function resetAI() {
+  $('ai-badge').textContent = 'entrenando…'; $('ai-badge').className = 'badge';
+  $('progress').classList.remove('hidden'); $('ai-stats').classList.add('hidden');
+  $('progress-bar').style.width = '3%'; $('progress-msg').textContent = 'Preparando…';
+  $('next-when').textContent = 'Calculando…'; $('next-mm').textContent = '--'; $('next-detail').innerHTML = '&nbsp;';
+  $('p24').textContent = '--'; $('ring-fg').style.strokeDashoffset = 314;
+  ['tot-0', 'tot-1', 'tot-7'].forEach((k) => ($(k).textContent = '--'));
+  $('windows').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+  $('skill').innerHTML = ''; $('importance').innerHTML = ''; $('st-period').textContent = '';
+  $('chart').innerHTML = '<div class="skeleton" style="height:100%"></div>';
+}
+
+// ---------- render de IA ----------
+function renderAI() {
+  const r = state.result;
+  const H = r.hourly;
+  setTimeout(() => $('progress').classList.add('hidden'), 400);
+
+  // anillo: P(lluvia en próximas 24 h)
+  const next24 = H.slice(0, 24);
+  const p24 = 1 - next24.reduce((s, h) => s * (1 - h.p), 1) ** (1 / 3);
+  $('p24').textContent = `${Math.round(p24 * 100)}%`;
+  $('ring-fg').style.strokeDashoffset = 314 * (1 - p24);
+
+  const w0 = r.windows[0];
+  if (w0) {
+    const sameDay = w0.start.slice(0, 10) === w0.end.slice(0, 10);
+    $('next-when').textContent = `${dayWord(w0.start)} ${hh(w0.start)}–${sameDay ? '' : dayWord(w0.end) + ' '}${String((+hh(w0.end).slice(0, 2) + 1) % 24).padStart(2, '0')}:00`;
+    $('next-mm').textContent = `${fmtMM(w0.range[0])}–${fmtMM(w0.range[1])}`;
+    $('next-detail').textContent = `${w0.intensity.label} · prob. máx. ${Math.round(w0.pMax * 100)}% · pico ${hh(w0.peak)}`;
+  } else {
+    $('next-when').textContent = 'Sin lluvia significativa prevista en 7 días';
+    $('next-mm').textContent = '0';
+    $('next-detail').textContent = 'Ninguna hora supera 35% de probabilidad';
+  }
+  const D = r.daily;
+  const tk = todayKey();
+  const today = D.find((d) => d.date === tk), tomorrow = D.find((d) => d.date > tk);
+  $('tot-0').textContent = today ? `${fmtMM(today.expected)} mm · ${Math.round(today.pAny * 100)}%` : '--';
+  $('tot-1').textContent = tomorrow ? `${fmtMM(tomorrow.expected)} mm · ${Math.round(tomorrow.pAny * 100)}%` : '--';
+  $('tot-7').textContent = `${fmtMM(D.reduce((s, d) => s + d.expected, 0))} mm`;
+
+  // ventanas
+  const wl = $('windows');
+  wl.innerHTML = r.windows.length ? '' : '<div class="empty">No se detectan ventanas de lluvia con probabilidad ≥ 35% en los próximos 7 días. 🌤️</div>';
+  r.windows.slice(0, 6).forEach((w) => {
+    const el = document.createElement('div');
+    el.className = 'win'; el.dataset.lv = w.intensity.level;
+    el.innerHTML = `<span class="bar"></span><div><div class="win-t">${dayWord(w.start)} · ${hh(w.start)}–${String((+hh(w.end).slice(0, 2) + 1) % 24).padStart(2, '0')}:00</div>
+      <div class="win-s">${w.intensity.label} · ${w.hours} h · pico ${hh(w.peak)}</div></div>
+      <div class="win-r"><b>${Math.round(w.pMax * 100)}%</b><small>${fmtMM(w.range[0])}–${fmtMM(w.range[1])} mm</small></div>`;
+    el.onclick = () => { setTab('hourly'); };
+    wl.appendChild(el);
+  });
+
+  // panel IA
+  const M = r.model;
+  if (M) {
+    $('ai-badge').textContent = `${r.modelIds.length} modelos + ${r.members} miembros`; $('ai-badge').className = 'badge ok';
+    const sk = M.skill;
+    const entries = Object.entries(sk.models).map(([id, s]) => ({ id, name: MODEL_LABELS[id] || id, v: s.daily }));
+    const bestInd = Math.min(...entries.map((e) => e.v));
+    const gain = (1 - sk.ai.daily / bestInd) * 100;
+    $('ai-stats').classList.remove('hidden');
+    $('st-gain').textContent = `${gain >= 0 ? '−' : '+'}${Math.abs(gain).toFixed(0)}%`;
+    $('st-gain').parentElement.className = gain >= 0 ? 'stat' : 'stat neutral';
+    $('st-gain').nextElementSibling.textContent = gain >= 0 ? 'menos error diario que el mejor modelo individual' : 'error vs. mejor modelo individual (zona difícil)';
+    $('st-n').textContent = M.nTrain.toLocaleString('es-CO');
+    $('st-trees').textContent = M.trees;
+    $('st-csi').textContent = sk.ai.csi.toFixed(2);
+    $('st-brier').textContent = sk.ai.brier.toFixed(3);
+    $('st-period').textContent = `· ${sk.testStart.slice(5, 10)} → ${sk.testEnd.slice(5, 10)}`;
+    const rows = [{ id: 'ai', name: 'IA HydroNet-CO', v: sk.ai.daily }, { id: 'cons', name: 'Promedio modelos', v: sk.consensus.daily }, ...entries.sort((a, b) => a.v - b.v)];
+    hbars($('skill'), rows, { fmt: (v) => v.toFixed(2), highlight: (x) => x.id === 'ai' });
+    hbars($('importance'), M.importance.slice(0, 7).map((x) => ({ name: x.name, v: x.v })), { fmt: (v) => `${Math.round(v * 100)}%` });
+  } else {
+    $('ai-badge').textContent = 'modo consenso'; $('progress').classList.remove('hidden');
+    $('progress-msg').textContent = `Entrenamiento no disponible (${r.trainError || 'sin histórico'}); se usa consenso multi-modelo + ensamble.`;
+  }
+  $('dock-note').textContent = `IA: ${r.modelIds.map((m) => MODEL_LABELS[m] || m).join(', ')} · ensamble ${r.members} miembros`;
+  renderDock();
+}
+
+// ---------- dock ----------
+function setTab(tab) {
+  state.tab = tab;
+  document.querySelectorAll('.dock-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  renderDock();
+}
+document.querySelectorAll('.dock-tabs button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
+
+function renderDock() {
+  const el = $('chart');
+  const r = state.result;
+  el.innerHTML = '';
+  if (state.tab === 'temp') { if (state.overview) tempChart(el, state.overview); return; }
+  if (!r) { el.innerHTML = '<div class="skeleton" style="height:100%"></div>'; return; }
+  if (state.tab === 'hourly') hourlyChart(el, r.hourly);
+  else if (state.tab === 'daily') dailyChart(el, r.daily, state.overview?.daily);
+  else if (state.tab === 'models') modelsChart(el, r.hourly, r.modelIds, MODEL_LABELS);
+  else if (state.tab === 'table') {
+    const wrap = document.createElement('div'); wrap.className = 'table-wrap';
+    wrap.innerHTML = `<table class="data"><thead><tr><th>Hora</th><th>Prob.</th><th>Prob. IA</th><th>Prob. ensamble</th><th>Esperado mm</th><th>Si llueve mm/h</th><th>Rango mm</th><th>Intensidad</th></tr></thead><tbody>${
+      r.hourly.slice(0, 120).map((h) => `<tr><td>${dayWord(h.time)} ${hh(h.time)}</td><td>${Math.round(h.p * 100)}%</td><td>${Math.round(h.pAI * 100)}%</td><td>${h.pEns == null ? '—' : Math.round(h.pEns * 100) + '%'}</td><td>${h.expected.toFixed(2)}</td><td>${h.cond.toFixed(1)}</td><td>${h.lo.toFixed(1)}–${h.hi.toFixed(1)}</td><td>${h.p >= 0.35 ? intensityLabel(h.cond).label : '—'}</td></tr>`).join('')
+    }</tbody></table>`;
+    el.appendChild(wrap);
+  }
+}
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderDock, 150); });
+
+// ---------- campo nacional ----------
+async function loadGrid() {
+  try {
+    const res = await fetchGrid(globe.grid, { hours: 72 });
+    state.grid = res.map((r, i) => ({ ...globe.grid[i], pr: r.hourly.precipitation, pp: r.hourly.precipitation_probability }));
+    state.gridTimes = res[0].hourly.time;
+    $('time').max = state.gridTimes.length - 3;
+    renderGrid();
+  } catch (e) {
+    toast('No se pudo cargar el campo de lluvia nacional.');
+  }
+}
+function renderGrid() {
+  if (state.layer !== 'forecast' || !state.grid) return;
+  const i = +$('time').value;
+  const cells = state.grid.map((g) => ({
+    lat: g.lat, lng: g.lng,
+    v: (g.pr[i] || 0) + (g.pr[i + 1] || 0) + (g.pr[i + 2] || 0),
+    p: Math.max(g.pp?.[i] ?? 0, g.pp?.[i + 1] ?? 0, g.pp?.[i + 2] ?? 0),
+  }));
+  globe.showForecast(cells);
+  const t = state.gridTimes[i];
+  $('time-label').textContent = `${dayWord(t)} ${hh(t)}`;
+  $('time-mode').textContent = 'lluvia acumulada 3 h';
+}
+$('time').addEventListener('input', renderGrid);
+let playH = null;
+$('play').onclick = () => {
+  if (playH) { clearInterval(playH); playH = null; $('play').textContent = '▶'; return; }
+  if (state.layer !== 'forecast') setLayer('forecast');
+  $('play').textContent = '❚❚';
+  playH = setInterval(() => { const el = $('time'); el.value = (+el.value + 1) % (+el.max + 1); renderGrid(); }, 650);
+};
+
+async function setLayer(layer) {
+  state.layer = layer;
+  document.querySelectorAll('#layer-seg button').forEach((b) => b.classList.toggle('on', b.dataset.layer === layer));
+  $('timeline').style.opacity = layer === 'forecast' ? 1 : 0.35;
+  if (layer === 'none') return globe.clearPoints();
+  if (layer === 'forecast') return renderGrid();
+  if (layer === 'observed') {
+    $('time-mode').textContent = 'IDEAM · últimas 24 h';
+    try {
+      if (!state.observed) { toast('Cargando estaciones IDEAM…', 2000); state.observed = await fetchIdeamObserved(24); }
+      if (state.layer !== 'observed') return;
+      if (!state.observed.length) { toast('IDEAM no reporta datos recientes en este momento.'); return; }
+      globe.showObserved(state.observed);
+      const latest = state.observed.reduce((a, s) => (s.last > a ? s.last : a), '');
+      $('time-label').textContent = `${state.observed.length} estaciones`;
+      $('time-mode').textContent = `IDEAM 24 h · últ. ${latest.slice(5, 16).replace('T', ' ')}`;
+    } catch (e) {
+      toast('El servicio de datos abiertos del IDEAM no respondió.');
+      setLayer('forecast');
+    }
+  }
+}
+document.querySelectorAll('#layer-seg button').forEach((b) => (b.onclick = () => setLayer(b.dataset.layer)));
+
+// ---------- búsqueda ----------
+const sInput = $('search'), sRes = $('search-results');
+let sTimer, sItems = [], sActive = -1;
+const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+function showResults(items) {
+  sItems = items; sActive = -1;
+  sRes.innerHTML = items.map((c, i) => `<button data-i="${i}"><span>${c.name}</span><small>${c.dep || ''}</small></button>`).join('') || '<div class="empty">Sin resultados</div>';
+  sRes.classList.toggle('open', sInput.value.length > 0);
+  sRes.querySelectorAll('button').forEach((b) => (b.onmousedown = (e) => { e.preventDefault(); choose(sItems[+b.dataset.i]); }));
+}
+function choose(c) { sInput.value = ''; sRes.classList.remove('open'); sInput.blur(); selectLocation(c); }
+sInput.addEventListener('input', () => {
+  const q = norm(sInput.value.trim());
+  const local = CITIES.filter((c) => norm(c.name).includes(q) || norm(c.dep).includes(q)).slice(0, 6);
+  showResults(local);
+  clearTimeout(sTimer);
+  if (q.length >= 3) sTimer = setTimeout(async () => {
+    try {
+      const remote = await geocode(sInput.value.trim());
+      const seen = new Set(local.map((c) => norm(c.name + c.dep)));
+      showResults([...local, ...remote.filter((r) => !seen.has(norm(r.name + r.dep)))].slice(0, 10));
+    } catch { /* sin red */ }
+  }, 280);
+});
+sInput.addEventListener('keydown', (e) => {
+  const btns = sRes.querySelectorAll('button');
+  if (e.key === 'ArrowDown') sActive = Math.min(btns.length - 1, sActive + 1);
+  else if (e.key === 'ArrowUp') sActive = Math.max(0, sActive - 1);
+  else if (e.key === 'Enter' && sItems.length) { choose(sItems[Math.max(0, sActive)]); return; }
+  else if (e.key === 'Escape') { sRes.classList.remove('open'); return; }
+  btns.forEach((b, i) => b.classList.toggle('active', i === sActive));
+});
+sInput.addEventListener('blur', () => setTimeout(() => sRes.classList.remove('open'), 120));
+
+$('locate').onclick = () => {
+  if (!navigator.geolocation) return toast('Tu navegador no permite geolocalización.');
+  navigator.geolocation.getCurrentPosition((pos) => pickPoint({ lat: pos.coords.latitude, lng: pos.coords.longitude }), () => toast('No se pudo obtener tu ubicación.'));
+};
+
+// ---------- reloj y refresco ----------
+function tickClock() { const d = bogotaNow(); $('clock').textContent = d.toISOString().slice(11, 16); }
+tickClock(); setInterval(tickClock, 10000);
+setInterval(() => { if (state.loc) selectLocation(state.loc); loadGrid(); }, 20 * 60 * 1000);
+
+// ---------- arranque ----------
+const fromHash = (() => {
+  const [lat, lng, name] = location.hash.slice(1).split(',');
+  if (!lat || !lng || Number.isNaN(+lat)) return null;
+  return { lat: +lat, lng: +lng, name: decodeURIComponent(name || 'Ubicación'), dep: '' };
+})();
+selectLocation(fromHash || DEFAULT_CITY);
+loadGrid();
