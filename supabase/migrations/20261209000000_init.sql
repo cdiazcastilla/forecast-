@@ -133,5 +133,11 @@ create policy "alertas propias: crear"    on public.alerts for insert to authent
 create policy "alertas propias: editar"   on public.alerts for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 create policy "alertas propias: borrar"   on public.alerts for delete to authenticated using ((select auth.uid()) = user_id);
 
+-- Permisos explícitos (funciona aunque "Grant API access to new tables" esté apagado);
+-- RLS sigue limitando cada fila a su dueño.
+grant select, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.places, public.alerts to authenticated;
+grant all on public.profiles, public.places, public.alerts to service_role;
+
 -- Los visitantes sin sesión (rol anon) no tienen acceso a nada
 revoke all on public.profiles, public.places, public.alerts from anon;
