@@ -24,6 +24,12 @@ jobs:
             echo "Falta el secreto SUPABASE_ACCESS_TOKEN (Supabase → Account → Access Tokens). No se publica nada."
             echo "ok=false" >> "$GITHUB_OUTPUT"
           else
+            # quita espacios o saltos de línea que a veces quedan al pegar el token
+            T="$(printf '%s' "$SUPABASE_ACCESS_TOKEN" | tr -d '[:space:]')"
+            echo "::add-mask::$T"
+            [ "$T" != "$SUPABASE_ACCESS_TOKEN" ] && echo "Aviso: el token tenía espacios o saltos de línea; se quitaron."
+            case "$T" in sbp_*) echo "Formato del token: sbp_… (${#T} caracteres)";; *) echo "Aviso: el token no empieza por sbp_ (${#T} caracteres). ¿Se copió el token completo?";; esac
+            echo "SUPABASE_ACCESS_TOKEN=$T" >> "$GITHUB_ENV"
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: supabase/setup-cli@v1
@@ -33,4 +39,4 @@ jobs:
       - name: Publicar la función «asistente»
         if: steps.check.outputs.ok == 'true'
         # la función verifica la sesión del usuario ella misma (compatible con las nuevas claves de Supabase)
-        run: supabase functions deploy asistente --project-ref "$PROJECT_REF" --no-verify-jwt --yes
+        run: supabase functions deploy asistente --project-ref "$PROJECT_REF" --no-verify-jwt --yes --debug 2>&1 | grep -vi "token\|authorization" ; exit ${PIPESTATUS[0]}
