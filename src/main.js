@@ -40,6 +40,11 @@ const dist = (a, b) => Math.hypot(a.lat - b.lat, (a.lng - b.lng) * Math.cos((a.l
 
 // ---------- globo ----------
 const globe = await createGlobe($('globe'), { onPick: (p) => pickPoint(p) });
+globe.onHdChange = (on) => { $('hd-info').hidden = !on; };
+globe.onAltitude = (alt) => {
+  const km = alt * 6371;
+  $('hd-alt').textContent = km >= 100 ? `${Math.round(km / 10) * 10} km de altura` : `${km.toFixed(km < 10 ? 1 : 0)} km de altura`;
+};
 globe.onCloudStatus = (ok) => { if (!ok) { $('clouds').checked = false; $('clouds').disabled = true; } };
 $('clouds').addEventListener('change', (e) => globe.setClouds(e.target.checked));
 

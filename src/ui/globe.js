@@ -7,6 +7,11 @@ import { goesCloudUrl } from '../data/api.js';
 
 const BASE = import.meta.env.BASE_URL;
 
+// Imágenes satelitales en alta definición (teselas Esri World Imagery) al acercarse.
+const HD_URL = (x, y, l) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${l}/${y}/${x}`;
+const HD_ON = 0.7;   // altitud (radios terrestres) por debajo de la cual se activa
+const HD_OFF = 0.85; // histéresis para no parpadear
+
 export { rainColor, RAIN_STOPS } from './colors.js';
 import { rainColor } from './colors.js';
 
@@ -54,7 +59,7 @@ export async function createGlobe(el, { onPick }) {
   lights.forEach((l) => { if (l.type === 'DirectionalLight') l.intensity = 2.6; if (l.type === 'AmbientLight') l.intensity = 0.9; });
 
   const ctrl = globe.controls();
-  ctrl.autoRotate = false; ctrl.autoRotateSpeed = 0.35; ctrl.enableDamping = true; ctrl.minDistance = 125; ctrl.maxDistance = 650;
+  ctrl.autoRotate = false; ctrl.autoRotateSpeed = 0.35; ctrl.enableDamping = true; ctrl.maxDistance = 650; // minDistance: el que fija globe.gl (a pocos km del suelo)
 
   // Rotación automática: sólo cuando el usuario lleva un rato sin tocar el globo.
   const IDLE_MS = 12000;
@@ -109,7 +114,7 @@ export async function createGlobe(el, { onPick }) {
     zoom(factor) {
       armIdle();
       const pov = globe.pointOfView();
-      globe.pointOfView({ ...pov, altitude: Math.min(5.5, Math.max(0.25, pov.altitude * factor)) }, 450);
+      globe.pointOfView({ ...pov, altitude: Math.min(5.5, Math.max(0.0008, pov.altitude * factor)) }, 450);
     },
     setAutoRotate(v) { rotateEnabled = v; if (!v) { ctrl.autoRotate = false; clearTimeout(idleTimer); } else ctrl.autoRotate = true; },
     setClouds(v) { state.clouds = v; if (clouds) clouds.visible = v; },
@@ -149,6 +154,22 @@ export async function createGlobe(el, { onPick }) {
     clearPoints() { globe.pointsData([]); },
     resize() { globe.width(el.clientWidth).height(el.clientHeight); },
   };
+  // Cambio automático entre Blue Marble (lejos) y teselas HD (cerca)
+  let hd = false;
+  globe.globeTileEngineMaxLevel(17).onZoom((pov) => {
+    const want = hd ? pov.altitude < HD_OFF : pov.altitude < HD_ON;
+    if (want !== hd) {
+      hd = want;
+      globe.globeTileEngineUrl(hd ? HD_URL : null);
+      api.onHdChange?.(hd);
+    }
+    // nubes y lluvia se desvanecen al bajar mucho para no tapar el terreno
+    const fade = Math.min(1, Math.max(0, (pov.altitude - 0.02) / 0.1));
+    if (clouds) clouds.material.opacity = 0.75 * fade;
+    if (rainMesh) rainMesh.material.opacity = 0.95 * Math.max(0.35, fade);
+    api.onAltitude?.(pov.altitude);
+  });
+
   new ResizeObserver(() => api.resize()).observe(el);
   return api;
 }

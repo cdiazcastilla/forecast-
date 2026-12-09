@@ -35,6 +35,7 @@ Si algún servicio no responde, la app degrada con elegancia (por ejemplo, a con
 | Fuente | Uso |
 |---|---|
 | [Open-Meteo](https://open-meteo.com) Forecast / Historical Forecast / Ensemble / Archive (ERA5) / Seasonal (CFSv2) / Geocoding | modelos NWP, ensambles, entrenamiento, tendencia a 3 meses |
+| [Esri World Imagery](https://www.esri.com) | imágenes satelitales HD del globo al acercarse |
 | [NOAA CPC](https://www.cpc.ncep.noaa.gov) ONI y Niño 3.4 semanal | estado de El Niño / La Niña |
 | [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) — GOES-East ABI banda 13 | nubes en tiempo casi real |
 | [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) — GPM IMERG Early Run | lluvia observada por satélite (mm/h) |
