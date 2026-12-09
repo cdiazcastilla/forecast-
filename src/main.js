@@ -566,7 +566,7 @@ async function renderPlaces() {
       selectLocation({ name: p.name, dep: p.dep, lat: p.lat, lng: p.lng });
     };
   });
-  list.querySelector('[data-login]')?.addEventListener('click', () => { $('places-pop').hidden = true; openAuth(); });
+  list.querySelector('[data-login]')?.addEventListener('click', () => { $('places-pop').hidden = true; goLogin(); });
 }
 $('places-btn').onclick = (e) => { e.stopPropagation(); const pop = $('places-pop'); pop.hidden = !pop.hidden; if (!pop.hidden) renderPlaces(); };
 document.addEventListener('click', (e) => { if (!e.target.closest('.pop-wrap')) $('places-pop').hidden = true; });
@@ -610,7 +610,8 @@ document.querySelectorAll('.pw-eye').forEach((b) => { b.onclick = () => { const 
 $('auth-close').onclick = closeAuth;
 $('auth-modal').onclick = (e) => { if (e.target === $('auth-modal')) closeAuth(); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeAuth(); $('places-pop').hidden = true; } });
-$('account-btn').onclick = () => openAuth();
+const goLogin = () => { location.href = `login.html${location.hash ? `?next=${encodeURIComponent(location.hash)}` : ''}`; };
+$('account-btn').onclick = () => (currentUser() ? openAuth() : goLogin());
 $('auth-google').hidden = !GOOGLE_ENABLED; $('auth-or').hidden = !GOOGLE_ENABLED;
 $('auth-google').onclick = () => signInWithGoogle().catch((e) => { $('auth-err').textContent = authErrorText(e); });
 
