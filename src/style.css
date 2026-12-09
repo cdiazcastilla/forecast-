@@ -276,7 +276,7 @@ table.data td:first-child, table.data th:first-child { text-align: left; }
 }
 @media (max-width: 900px) {
   html, body { overflow: auto; }
-  .topbar { position: sticky; top: 0; left: 0; right: 0; border-radius: 0; flex-wrap: wrap; height: auto; padding: 10px; gap: 10px; }
+  .topbar { position: sticky; top: 0; left: 0; right: 0; z-index: 30; border-radius: 0; flex-wrap: wrap; height: auto; padding: 10px; gap: 10px; background: rgba(6,12,24,0.94); }
   .brand { min-width: 0; }
   .top-right .clock, .top-right .live { display: none; }
   .search { order: 3; max-width: none; flex-basis: 100%; }

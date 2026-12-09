@@ -32,7 +32,11 @@
   .actions a.primary { background: #2f7fd8; border-color: #2f7fd8; color: #fff; }
   footer { border-top: 1px solid #1c2a40; padding: 18px 24px; text-align: center; font-size: 12.5px; color: #7d8da6; }
   footer a { color: #66b3ff; }
-  @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } }
+  .short { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; align-items: center; margin-top: 40px; padding-top: 32px; border-top: 1px solid #1c2a40; }
+  .short video { aspect-ratio: 9 / 16; max-width: 300px; }
+  .short h2 { color: #fff; font-size: 24px; margin: 6px 0 8px; }
+  .short p { color: #a9bad3; margin: 0 0 6px; }
+  @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } .short { grid-template-columns: 1fr; justify-items: center; text-align: center; } .short .actions { justify-content: center; } }
 </style></head>
 <body>
 <header><a class="brand" href="/">DEEPR <span>FORECAST</span></a><a class="go" href="/">Abrir Deepr Forecast →</a></header>
@@ -53,6 +57,19 @@
     </div>
     <nav class="chapters" id="ch"><h2>Capítulos</h2></nav>
   </div>
+  <section class="short">
+    <video controls preload="metadata" playsinline poster="/tutorial/poster-vertical.jpg">
+      <source src="/tutorial/deepr-forecast-vertical.mp4" type="video/mp4" />
+    </video>
+    <div>
+      <span class="eyebrow">VERSIÓN CORTA · 1 MINUTO · CON VOZ</span>
+      <h2>Deepr Forecast en un minuto</h2>
+      <p>El recorrido rápido en formato vertical, narrado, para compartir en WhatsApp, Instagram, TikTok o YouTube Shorts.</p>
+      <div class="actions">
+        <a class="primary" href="/tutorial/deepr-forecast-vertical.mp4" download>Descargar versión vertical (MP4)</a>
+      </div>
+    </div>
+  </section>
 </main>
 <footer>Deepr Forecast · Un producto de <a href="https://deeprvoice.com">Deepr Labs</a> · <a href="/privacidad.html">Privacidad</a> · <a href="/terminos.html">Términos</a> · <a href="mailto:support@deeprvoice.com">support@deeprvoice.com</a></footer>
 <script>
