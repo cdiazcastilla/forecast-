@@ -519,6 +519,8 @@ const fromHash = (() => {
 })();
 selectLocation(fromHash || DEFAULT_CITY, { fly: false });
 initAuth().then(async (u) => {
+  // el panel es sólo para usuarios registrados
+  if (AUTH_ENABLED && !u) { goLogin(authLinkResult() === 'error' ? 'expired' : ''); return; }
   // con sesión y sin un lugar en el enlace, abre el primer lugar guardado
   if (u && !fromHash) { const [first] = await listPlaces().catch(() => []); if (first) selectLocation(first); }
 });
@@ -610,7 +612,12 @@ document.querySelectorAll('.pw-eye').forEach((b) => { b.onclick = () => { const 
 $('auth-close').onclick = closeAuth;
 $('auth-modal').onclick = (e) => { if (e.target === $('auth-modal')) closeAuth(); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeAuth(); $('places-pop').hidden = true; } });
-const goLogin = () => { location.href = `login.html${location.hash ? `?next=${encodeURIComponent(location.hash)}` : ''}`; };
+function goLogin(reason = '') {
+  const q = new URLSearchParams();
+  if (location.hash) q.set('next', location.hash);
+  if (reason) q.set('m', reason);
+  location.replace(`login.html${q.toString() ? `?${q}` : ''}`);
+}
 $('account-btn').onclick = () => (currentUser() ? openAuth() : goLogin());
 $('auth-google').hidden = !GOOGLE_ENABLED; $('auth-or').hidden = !GOOGLE_ENABLED;
 $('auth-google').onclick = () => signInWithGoogle().catch((e) => { $('auth-err').textContent = authErrorText(e); });
@@ -667,7 +674,7 @@ $('newpass-form').onsubmit = (e) => {
   });
 };
 $('auth-chpass').onclick = () => { showView('auth-newpass'); $('newpass-1').focus(); };
-$('auth-out').onclick = async () => { await signOut(); closeAuth(); toast('Sesión cerrada', 1500); };
+$('auth-out').onclick = async () => { await signOut(); goLogin('bye'); };
 
 // Al volver de un enlace del correo
 let linkHandled = false;

@@ -8,6 +8,16 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='28' fill='%23081426' stroke='%2366b3ff' stroke-width='4'/><path d='M22 38c-5 0-8-3-8-7s3-7 8-7c1-5 5-8 10-8 6 0 10 4 10 9 4 0 7 3 7 6.5S46 38 42 38z' fill='%2366b3ff'/></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <script>
+    // Sin sesión → página de ingreso (antes de cargar el panel). Los enlaces del correo pasan.
+    (function () {
+      var u = '%VITE_SUPABASE_URL%';
+      if (!/^https?:/.test(u)) return;
+      if (/[?&](token_hash|code|error_description)=/.test(location.search)) return;
+      try { if (localStorage.getItem('sb-' + new URL(u).hostname.split('.')[0] + '-auth-token')) return; } catch (e) { return; }
+      location.replace('login.html' + (location.hash ? '?next=' + encodeURIComponent(location.hash) : ''));
+    })();
+  </script>
 </head>
 <body>
   <header class="topbar glass">

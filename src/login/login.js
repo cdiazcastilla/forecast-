@@ -12,7 +12,6 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Destino tras ingresar: sólo anclas internas (#lat,lng,nombre) para evitar redirecciones abiertas
 const nextParam = new URLSearchParams(location.search).get('next') || '';
 const NEXT = `./${nextParam.startsWith('#') ? nextParam : ''}`;
-$('skip').href = NEXT;
 
 // ---------- Escena ----------
 // Región del usuario a partir de su zona horaria (sin pedir ubicación)
@@ -225,8 +224,13 @@ if (!AUTH_ENABLED) view('v-off');
 else {
   view('v-auth');
   if (new URLSearchParams(location.search).get('mode') === 'signup') setMode('signup');
+  const m = new URLSearchParams(location.search).get('m');
+  if (m === 'expired') $('err').textContent = 'El enlace del correo expiró o ya se usó. Ingresa con tu correo y contraseña.';
+  if (m === 'bye') $('err').innerHTML = '<span style="color:#7ee2a8">Cerraste sesión. ¡Vuelve pronto!</span>';
   initAuth().then((u) => {
     if (!u) return;
+    location.replace(NEXT); // ya tiene sesión: directo al panel
+    return;
     const name = u.user_metadata?.full_name || (u.email || '').split('@')[0];
     $('me-title').textContent = `Hola, ${name}`;
     $('me-mail').textContent = `Sesión iniciada como ${u.email}`;
