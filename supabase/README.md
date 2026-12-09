@@ -22,13 +22,28 @@ guarda los lugares en el navegador y los sube a la cuenta al iniciar sesión.
 3. **Auth → URL Configuration**
    - Site URL: `https://forecast.deeprvoice.com`
    - Redirect URLs: `https://forecast.deeprvoice.com/**` y `http://localhost:5173/**` (desarrollo)
-4. **Auth → Providers**
-   - Email: activado (enlace mágico). Recomendado: *Confirm email* activado.
-   - Google (opcional): crear un OAuth Client en Google Cloud Console (tipo *Web*), con
-     redirect URI `https://<tu-proyecto>.supabase.co/auth/v1/callback`; pegar Client ID y Secret en Supabase.
-5. **Correo** (recomendado): Auth → SMTP Settings con un proveedor propio (p. ej. Resend) y remitente
-   `no-reply@deeprvoice.com`. El correo de prueba de Supabase sólo permite unos pocos envíos por hora.
-   Opcional: traducir las plantillas en Auth → Email Templates (Magic Link).
+4. **Auth → Sign In / Providers → Email**: activado, *Confirm email* activado, longitud mínima de contraseña 8.
+   Google (opcional): OAuth Client tipo *Web* en Google Cloud con redirect URI
+   `https://<proyecto>.supabase.co/auth/v1/callback`; pegar Client ID y Secret en Supabase.
+5. **Correos de Deepr Labs (SMTP propio con Resend)**
+   1. resend.com → Domains → Add domain → `deeprvoice.com`.
+   2. Copiar los registros DNS que da Resend (DKIM `resend._domainkey`, MX y SPF de `send`) en
+      Cloudflare → DNS, con la nube **gris** (DNS only). No tocan el correo actual del dominio. Esperar *Verified*.
+   3. Resend → API Keys → crear una con permiso *Sending access*. Pegarla **directo en Supabase**, nunca en el chat ni en el repo.
+   4. Supabase → Auth → **SMTP Settings** → Enable custom SMTP:
+      host `smtp.resend.com`, puerto `465`, usuario `resend`, contraseña = API key de Resend,
+      remitente `no-reply@deeprvoice.com`, nombre `Deepr Labs`.
+   5. Auth → **Rate Limits**: subir "emails per hour" (p. ej. 100).
+   6. Auth → **Email Templates**: pegar las plantillas de `supabase/templates/` con estos asuntos:
+
+      | Plantilla en Supabase | Archivo | Asunto |
+      |---|---|---|
+      | Confirm signup | `confirm-signup.html` | Confirma tu correo · Deepr Forecast |
+      | Reset password | `reset-password.html` | Crea una nueva contraseña · Deepr Forecast |
+      | Magic link | `magic-link.html` | Tu enlace para ingresar · Deepr Forecast |
+      | Change email address | `change-email.html` | Confirma tu nuevo correo · Deepr Forecast |
+
+      Las plantillas usan `token_hash`, así el enlace funciona aunque se abra en otro navegador o en el celular.
 6. **Conectar la web**: la Project URL y la clave *publishable* (`sb_publishable_...`) van en
    `.env.production` (son públicas). La clave secreta (`sb_secret_...`) **nunca** va en el repo ni en la web;
    sólo en GitHub → Settings → Secrets, para el backend de alertas.

@@ -320,3 +320,15 @@ table.data td:first-child, table.data th:first-child { text-align: left; }
 .btn.google { background: #fff; color: #1f1f1f; font-weight: 600; border-color: #fff; }
 .or { display: flex; align-items: center; gap: 8px; margin: 12px 0; font-size: 11px; color: var(--ink-3); }
 .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+
+.auth-tabs { display: flex; margin-bottom: 12px; }
+.auth-tabs button { flex: 1; }
+.pw { position: relative; }
+.pw input { padding-right: 38px; }
+.pw-eye { position: absolute; right: 6px; top: 5px; background: none; border: 0; cursor: pointer; font-size: 14px; opacity: .55; padding: 4px; }
+.pw-eye:hover { opacity: 1; }
+.auth-err { min-height: 0; font-size: 12px; color: #f2a37a; margin: 2px 0 8px; line-height: 1.4; }
+.auth-err:empty { display: none; }
+.modal-box a { color: var(--accent); cursor: pointer; text-decoration: none; }
+.modal-box a:hover { text-decoration: underline; }
+.or[hidden], .modal-box input[hidden] { display: none; }

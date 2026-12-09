@@ -4,7 +4,7 @@ import { hourlyChart, dailyChart, modelsChart, tempChart } from './ui/charts.js'
 import { CITIES, DEFAULT_CITY, COLOMBIA_BBOX } from './data/cities.js';
 import { fetchOverview, fetchGrid, fetchClimate, fetchSeasonal, geocode, MODEL_LABELS } from './data/api.js';
 import { computeOutlook, ensoText } from './data/seasonal.js';
-import { AUTH_ENABLED, GOOGLE_ENABLED, initAuth, onAuthChange, currentUser, signInWithEmail, signInWithGoogle, signOut, listPlaces, savePlace, deletePlace, findPlace } from './data/auth.js';
+import { AUTH_ENABLED, GOOGLE_ENABLED, initAuth, onAuthChange, currentUser, signInWithGoogle, signOut, signUp, signInWithPassword, sendPasswordReset, updatePassword, resendConfirmation, authErrorText, authLinkResult, listPlaces, savePlace, deletePlace, findPlace } from './data/auth.js';
 import { rankCrops, plantingMonths, pisoTermico, MESES } from './data/crops.js';
 import { latestFrame, frameAt, valueAt, cellMean } from './data/imerg.js';
 import { intensityLabel } from './ai/model.js';
@@ -571,33 +571,114 @@ async function renderPlaces() {
 $('places-btn').onclick = (e) => { e.stopPropagation(); const pop = $('places-pop'); pop.hidden = !pop.hidden; if (!pop.hidden) renderPlaces(); };
 document.addEventListener('click', (e) => { if (!e.target.closest('.pop-wrap')) $('places-pop').hidden = true; });
 
-function openAuth() {
-  const u = currentUser();
-  $('auth-in').hidden = !!u; $('auth-sent').hidden = true; $('auth-me').hidden = !u;
-  if (u) $('auth-me-email').textContent = u.email || '';
+// ----- Modal de cuenta -----
+let authMode = 'login';
+function showView(id) {
+  document.querySelectorAll('#auth-modal .av').forEach((v) => { v.hidden = v.id !== id; });
+  document.querySelectorAll('#auth-modal .auth-err').forEach((e) => { e.textContent = ''; });
   $('auth-modal').hidden = false;
-  if (!u) setTimeout(() => $('auth-email').focus(), 50);
 }
+function setMode(mode) {
+  authMode = mode;
+  document.querySelectorAll('.auth-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+  const signup = mode === 'signup';
+  $('auth-title').textContent = signup ? 'Crea tu cuenta' : 'Ingresa a Deepr Forecast';
+  $('auth-name').hidden = !signup;
+  $('auth-submit').textContent = signup ? 'Crear cuenta' : 'Ingresar';
+  $('auth-pass').placeholder = signup ? 'Contraseña (mínimo 8 caracteres)' : 'Contraseña';
+  $('auth-pass').autocomplete = signup ? 'new-password' : 'current-password';
+  $('auth-forgot-link').parentElement.style.visibility = signup ? 'hidden' : '';
+  $('auth-err').textContent = '';
+}
+function openAuth(mode) {
+  if (currentUser()) { $('auth-me-email').textContent = currentUser().email || ''; showView('auth-me'); return; }
+  if (mode) setMode(mode);
+  showView('auth-in');
+  setTimeout(() => $(authMode === 'signup' ? 'auth-name' : 'auth-email').focus(), 50);
+}
+function showSent(title, html) { $('auth-sent-title').textContent = title; $('auth-sent-text').innerHTML = html; showView('auth-sent'); }
 const closeAuth = () => { $('auth-modal').hidden = true; };
+const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+async function busy(form, fn) {
+  const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+  try { await fn(); } finally { btn.disabled = false; }
+}
+
+document.querySelectorAll('.auth-tabs button').forEach((b) => { b.onclick = () => setMode(b.dataset.mode); });
+document.querySelectorAll('#auth-modal [data-back]').forEach((a) => { a.onclick = () => openAuth(); });
+document.querySelectorAll('.pw-eye').forEach((b) => { b.onclick = () => { const i = $(b.dataset.eye); i.type = i.type === 'password' ? 'text' : 'password'; }; });
 $('auth-close').onclick = closeAuth;
 $('auth-modal').onclick = (e) => { if (e.target === $('auth-modal')) closeAuth(); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeAuth(); $('places-pop').hidden = true; } });
-$('account-btn').onclick = openAuth;
+$('account-btn').onclick = () => openAuth();
 $('auth-google').hidden = !GOOGLE_ENABLED; $('auth-or').hidden = !GOOGLE_ENABLED;
-$('auth-google').onclick = () => signInWithGoogle().catch((e) => toast(`No se pudo ingresar con Google: ${e.message}`));
-$('auth-form').onsubmit = async (e) => {
+$('auth-google').onclick = () => signInWithGoogle().catch((e) => { $('auth-err').textContent = authErrorText(e); });
+
+$('auth-form').onsubmit = (e) => {
   e.preventDefault();
-  const email = $('auth-email').value.trim();
-  const btn = e.submitter || $('auth-form').querySelector('button');
-  btn.disabled = true;
-  try {
-    await signInWithEmail(email);
-    $('auth-sent-to').textContent = email; $('auth-in').hidden = true; $('auth-sent').hidden = false;
-  } catch (err) {
-    toast(/rate|seconds/i.test(err.message) ? 'Espera un minuto antes de pedir otro enlace.' : `No se pudo enviar el enlace: ${err.message}`);
-  } finally { btn.disabled = false; }
+  const email = $('auth-email').value.trim().toLowerCase(), pass = $('auth-pass').value, name = $('auth-name').value.trim();
+  const err = $('auth-err'); err.textContent = ''; $('auth-resend-wrap').hidden = true;
+  if (!validEmail(email)) { err.textContent = 'Escribe un correo válido.'; return; }
+  if (authMode === 'signup' && pass.length < 8) { err.textContent = 'La contraseña debe tener al menos 8 caracteres.'; return; }
+  if (!pass) { err.textContent = 'Escribe tu contraseña.'; return; }
+  busy($('auth-form'), async () => {
+    try {
+      if (authMode === 'signup') {
+        const { needsConfirm } = await signUp(email, pass, name);
+        if (needsConfirm) showSent('Confirma tu correo 📬', `Te enviamos un correo de <b>Deepr Labs</b> a <b>${esc(email)}</b>. Toca <b>“Confirmar mi correo”</b> y quedarás dentro. Después podrás entrar con tu correo y contraseña.`);
+        else { closeAuth(); toast('¡Bienvenido a Deepr Forecast!', 2500); }
+      } else {
+        await signInWithPassword(email, pass);
+        closeAuth(); toast('Sesión iniciada', 1500);
+      }
+      $('auth-pass').value = '';
+    } catch (ex) {
+      err.textContent = authErrorText(ex);
+      if (/not confirmed|email_not_confirmed/i.test(`${ex.code} ${ex.message}`)) $('auth-resend-wrap').hidden = false;
+    }
+  });
 };
+$('auth-resend').onclick = async () => {
+  const email = $('auth-email').value.trim().toLowerCase();
+  try { await resendConfirmation(email); showSent('Correo reenviado 📬', `Revisa <b>${esc(email)}</b> y toca “Confirmar mi correo”.`); }
+  catch (ex) { $('auth-err').textContent = authErrorText(ex); }
+};
+$('auth-forgot-link').onclick = () => { $('forgot-email').value = $('auth-email').value; showView('auth-forgot'); $('forgot-email').focus(); };
+$('forgot-form').onsubmit = (e) => {
+  e.preventDefault();
+  const email = $('forgot-email').value.trim().toLowerCase();
+  if (!validEmail(email)) { $('forgot-err').textContent = 'Escribe un correo válido.'; return; }
+  busy($('forgot-form'), async () => {
+    try {
+      await sendPasswordReset(email);
+      showSent('Revisa tu correo 📬', `Si existe una cuenta con <b>${esc(email)}</b>, te llegará un correo de <b>Deepr Labs</b> con un enlace para crear una nueva contraseña.`);
+    } catch (ex) { $('forgot-err').textContent = authErrorText(ex); }
+  });
+};
+$('newpass-form').onsubmit = (e) => {
+  e.preventDefault();
+  const a = $('newpass-1').value, b = $('newpass-2').value, err = $('newpass-err');
+  if (a.length < 8) { err.textContent = 'La contraseña debe tener al menos 8 caracteres.'; return; }
+  if (a !== b) { err.textContent = 'Las contraseñas no coinciden.'; return; }
+  busy($('newpass-form'), async () => {
+    try { await updatePassword(a); $('newpass-1').value = $('newpass-2').value = ''; closeAuth(); toast('Contraseña guardada ✔', 2500); }
+    catch (ex) { err.textContent = authErrorText(ex); }
+  });
+};
+$('auth-chpass').onclick = () => { showView('auth-newpass'); $('newpass-1').focus(); };
 $('auth-out').onclick = async () => { await signOut(); closeAuth(); toast('Sesión cerrada', 1500); };
+
+// Al volver de un enlace del correo
+let linkHandled = false;
+function handleAuthLink() {
+  const r = authLinkResult();
+  if (!r || linkHandled) return;
+  linkHandled = true;
+  if (r === 'recovery') { showView('auth-newpass'); setTimeout(() => $('newpass-1').focus(), 50); }
+  else if (r === 'signup' || r === 'email') toast('¡Correo confirmado! Bienvenido a Deepr Forecast', 3500);
+  else if (r === 'email_change') toast('Correo actualizado', 2500);
+  else if (r === 'error') showSent('El enlace expiró o ya se usó', 'Los enlaces del correo sirven una sola vez y vencen en 1 hora. Ingresa con tu correo y contraseña, o pide uno nuevo.');
+}
 
 $('account-btn').hidden = !AUTH_ENABLED;
 onAuthChange((u) => {
@@ -607,5 +688,5 @@ onAuthChange((u) => {
   b.title = u ? `Sesión iniciada: ${u.email}` : 'Ingresa para guardar tus lugares';
   refreshStar();
   if (!$('places-pop').hidden) renderPlaces();
-  if (u && !$('auth-modal').hidden) closeAuth();
+  handleAuthLink();
 });

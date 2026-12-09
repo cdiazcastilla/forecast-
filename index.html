@@ -160,25 +160,51 @@
   <div id="auth-modal" class="modal" hidden>
     <div class="modal-box glass">
       <button class="modal-x" id="auth-close" title="Cerrar">×</button>
-      <div id="auth-in">
-        <h3>Ingresa a Deepr Forecast</h3>
+      <div id="auth-in" class="av">
+        <h3 id="auth-title">Ingresa a Deepr Forecast</h3>
         <p>Guarda tus fincas y lugares, y encuéntralos en cualquier dispositivo.</p>
+        <div class="seg auth-tabs"><button type="button" data-mode="login" class="on">Ingresar</button><button type="button" data-mode="signup">Crear cuenta</button></div>
         <button id="auth-google" class="btn wide google" hidden>Continuar con Google</button>
         <div class="or" id="auth-or" hidden><span>o con tu correo</span></div>
-        <form id="auth-form">
+        <form id="auth-form" novalidate>
+          <input id="auth-name" type="text" placeholder="Tu nombre" autocomplete="name" maxlength="120" hidden />
           <input id="auth-email" type="email" required placeholder="tu@correo.com" autocomplete="email" />
-          <button class="btn wide primary" type="submit">Enviarme un enlace de acceso</button>
+          <div class="pw"><input id="auth-pass" type="password" required minlength="8" placeholder="Contraseña" autocomplete="current-password" /><button type="button" class="pw-eye" data-eye="auth-pass" title="Mostrar contraseña">👁</button></div>
+          <div class="auth-err" id="auth-err"></div>
+          <button class="btn wide primary" type="submit" id="auth-submit">Ingresar</button>
         </form>
-        <p class="fine">Sin contraseñas: te llega un enlace al correo. Ábrelo en este mismo navegador.</p>
+        <p class="fine"><a id="auth-forgot-link">¿Olvidaste tu contraseña?</a><span id="auth-resend-wrap" hidden> · <a id="auth-resend">Reenviar correo de confirmación</a></span></p>
       </div>
-      <div id="auth-sent" hidden>
-        <h3>Revisa tu correo 📬</h3>
-        <p>Te enviamos un enlace a <b id="auth-sent-to"></b>. Ábrelo desde este navegador para entrar. Si no aparece, mira en spam.</p>
+      <div id="auth-forgot" class="av" hidden>
+        <h3>Recuperar contraseña</h3>
+        <p>Escribe tu correo y te enviamos un enlace para crear una nueva.</p>
+        <form id="forgot-form" novalidate>
+          <input id="forgot-email" type="email" required placeholder="tu@correo.com" autocomplete="email" />
+          <div class="auth-err" id="forgot-err"></div>
+          <button class="btn wide primary" type="submit">Enviar enlace</button>
+        </form>
+        <p class="fine"><a data-back>← Volver a ingresar</a></p>
       </div>
-      <div id="auth-me" hidden>
+      <div id="auth-sent" class="av" hidden>
+        <h3 id="auth-sent-title">Revisa tu correo 📬</h3>
+        <p id="auth-sent-text"></p>
+        <p class="fine">¿No llegó? Revisa spam o promociones. <a data-back>← Volver</a></p>
+      </div>
+      <div id="auth-newpass" class="av" hidden>
+        <h3>Crea tu nueva contraseña</h3>
+        <p>Mínimo 8 caracteres. Úsala para entrar desde cualquier dispositivo.</p>
+        <form id="newpass-form" novalidate>
+          <div class="pw"><input id="newpass-1" type="password" required minlength="8" placeholder="Nueva contraseña" autocomplete="new-password" /><button type="button" class="pw-eye" data-eye="newpass-1" title="Mostrar contraseña">👁</button></div>
+          <input id="newpass-2" type="password" required minlength="8" placeholder="Repite la contraseña" autocomplete="new-password" />
+          <div class="auth-err" id="newpass-err"></div>
+          <button class="btn wide primary" type="submit">Guardar contraseña</button>
+        </form>
+      </div>
+      <div id="auth-me" class="av" hidden>
         <h3>Tu cuenta</h3>
         <p id="auth-me-email"></p>
-        <button id="auth-out" class="btn wide">Cerrar sesión</button>
+        <button id="auth-chpass" class="btn wide">Cambiar contraseña</button>
+        <button id="auth-out" class="btn wide" style="margin-top:8px">Cerrar sesión</button>
       </div>
     </div>
   </div>

@@ -23,14 +23,26 @@ export function currentUser() { return user; }
 export function onAuthChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 const emit = () => listeners.forEach((fn) => fn(user));
 
+// Resultado de abrir un enlace del correo: 'signup' | 'recovery' | 'email_change' | 'error' | null
+let linkResult = null;
+export const authLinkResult = () => linkResult;
+
 export async function initAuth() {
   const c = await client();
   if (!c) { emit(); return null; }
+  // Enlaces de los correos (plantillas con token_hash: funcionan aunque se abran en otro navegador)
+  const q = new URLSearchParams(location.search);
+  const tokenHash = q.get('token_hash'), type = q.get('type');
+  if (tokenHash && type) {
+    const { error } = await c.auth.verifyOtp({ token_hash: tokenHash, type });
+    linkResult = error ? 'error' : type;
+  } else if (q.get('error_description')) linkResult = 'error';
+  if (q.has('code') || tokenHash || q.has('error_description')) history.replaceState(null, '', location.pathname + location.hash);
+
   const { data } = await c.auth.getSession();
   user = data.session?.user ?? null;
-  // limpia ?code= de la URL tras volver del enlace mágico u OAuth
-  if (new URLSearchParams(location.search).has('code')) history.replaceState(null, '', location.pathname + location.hash);
   c.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY') linkResult = 'recovery';
     const prev = user?.id;
     user = session?.user ?? null;
     if (user && user.id !== prev) migrateLocalPlaces().finally(emit);
@@ -43,9 +55,49 @@ export async function initAuth() {
 
 const redirectTo = () => location.origin + location.pathname;
 
-export async function signInWithEmail(email) {
+// Traduce los errores de Supabase Auth a mensajes claros
+export function authErrorText(e) {
+  const m = `${e?.code || ''} ${e?.message || e || ''}`;
+  if (/invalid_credentials|Invalid login/i.test(m)) return 'Correo o contraseña incorrectos.';
+  if (/email_not_confirmed|not confirmed/i.test(m)) return 'Aún no confirmas tu correo. Revisa tu bandeja (y spam).';
+  if (/user_already_exists|already registered/i.test(m)) return 'Ya existe una cuenta con ese correo. Ingresa o recupera tu contraseña.';
+  if (/weak_password|at least|Password should/i.test(m)) return 'La contraseña es muy débil: usa al menos 8 caracteres, con letras y números.';
+  if (/same_password|different from the old/i.test(m)) return 'La nueva contraseña debe ser distinta a la anterior.';
+  if (/rate|seconds|too many/i.test(m)) return 'Demasiados intentos. Espera un minuto y vuelve a intentar.';
+  if (/valid email|invalid.*email/i.test(m)) return 'Ese correo no parece válido.';
+  if (/fetch|network/i.test(m)) return 'Sin conexión con el servidor. Revisa tu internet.';
+  return e?.message || 'Algo salió mal. Intenta de nuevo.';
+}
+
+export async function signUp(email, password, fullName) {
   const c = await client();
-  const { error } = await c.auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo() } });
+  const { data, error } = await c.auth.signUp({ email, password, options: { emailRedirectTo: redirectTo(), data: fullName ? { full_name: fullName } : {} } });
+  if (error) throw error;
+  return { needsConfirm: !data.session };
+}
+
+export async function signInWithPassword(email, password) {
+  const c = await client();
+  const { error } = await c.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+}
+
+export async function sendPasswordReset(email) {
+  const c = await client();
+  const { error } = await c.auth.resetPasswordForEmail(email, { redirectTo: redirectTo() });
+  if (error) throw error;
+}
+
+export async function updatePassword(password) {
+  const c = await client();
+  const { error } = await c.auth.updateUser({ password });
+  if (error) throw error;
+  linkResult = null;
+}
+
+export async function resendConfirmation(email) {
+  const c = await client();
+  const { error } = await c.auth.resend({ type: 'signup', email, options: { emailRedirectTo: redirectTo() } });
   if (error) throw error;
 }
 
