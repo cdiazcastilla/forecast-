@@ -7,6 +7,7 @@ const OM_HIST = 'https://historical-forecast-api.open-meteo.com/v1/forecast';
 const OM_ARCHIVE = 'https://archive-api.open-meteo.com/v1/archive';
 const OM_ENS = 'https://ensemble-api.open-meteo.com/v1/ensemble';
 const OM_GEO = 'https://geocoding-api.open-meteo.com/v1/search';
+const OM_SEASONAL = 'https://seasonal-api.open-meteo.com/v1/seasonal';
 
 // Modelos deterministas globales que alimentan el modelo de IA (stacking).
 // Se piden en cascada: si el servidor rechaza alguno, se cae a la siguiente lista.
@@ -129,6 +130,23 @@ export async function fetchClimate(lat, lng) {
     elevation: r.elevation, temp: tSum / Math.max(1, tN), monthly,
     rain: monthly.reduce((a, b) => a + b, 0), dryMonths: monthly.filter((v) => v < 60).length,
   };
+}
+
+/**
+ * Pronóstico estacional (NOAA CFSv2 vía Open-Meteo): lluvia diaria de cada miembro del ensamble
+ * para los próximos meses. Devuelve { time[], members: number[][] }.
+ */
+export async function fetchSeasonal(lat, lng) {
+  const base = { latitude: lat.toFixed(4), longitude: lng.toFixed(4), timezone: TZ, daily: ['precipitation_sum'] };
+  let r, lastErr;
+  for (const extra of [{ forecast_days: 183 }, {}]) {
+    try { r = await getJSON(`${OM_SEASONAL}?${qs({ ...base, ...extra })}`, { ttl: 6 * 3600e3 }); break; } catch (e) { lastErr = e; }
+  }
+  if (!r) throw lastErr;
+  const D = r.daily || {};
+  const members = Object.entries(D).filter(([k, v]) => k.startsWith('precipitation_sum') && Array.isArray(v) && v.some((x) => x !== null)).map(([, v]) => v);
+  if (!members.length) throw new Error('sin datos estacionales');
+  return { time: D.time, members };
 }
 
 /** Ensambles probabilísticos (ECMWF ENS 51, GEFS 31, ICON-EPS 40 miembros). */

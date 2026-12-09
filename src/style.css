@@ -168,6 +168,32 @@ body { background: radial-gradient(ellipse at 20% 0%, #0b1a33 0%, var(--bg) 60%)
 .crop small { display: block; font-size: 11px; color: var(--ink-2); line-height: 1.35; }
 .agro-note { font-size: 10.5px; color: var(--ink-3); line-height: 1.45; margin: 12px 0 0; }
 .next-card-progress { margin-top: 10px; }
+/* Tendencia 3 meses */
+.enso { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: start; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,0.035); }
+.enso .skeleton { grid-column: 1 / -1; }
+.enso-i { font-size: 24px; line-height: 1.1; text-align: center; }
+.enso-t { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; }
+.enso-t span { font-family: var(--mono); font-size: 11px; color: var(--ink-2); font-weight: 400; white-space: nowrap; }
+.enso small { display: block; font-size: 11.5px; color: var(--ink-2); line-height: 1.4; margin-top: 3px; }
+.enso.wet { border-color: rgba(51,140,237,0.45); background: rgba(51,140,237,0.08); }
+.enso.dry { border-color: rgba(231,102,36,0.45); background: rgba(231,102,36,0.08); }
+.season-months { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.sm { padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,0.03); }
+.sm-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.sm-h b { font-size: 13px; text-transform: capitalize; }
+.sm-tag { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+.sm[data-cat="wet"] .sm-tag { color: #9dc8f7; background: rgba(51,140,237,0.16); }
+.sm[data-cat="dry"] .sm-tag { color: #f2a37a; background: rgba(231,102,36,0.16); }
+.sm[data-cat="normal"] .sm-tag { color: var(--ink-2); background: rgba(255,255,255,0.07); }
+.sm-bars { display: grid; grid-template-columns: 64px 1fr 58px; gap: 4px 8px; align-items: center; margin-top: 7px; font-size: 10.5px; color: var(--ink-2); }
+.sm-bars .tr { height: 7px; border-radius: 4px; background: rgba(255,255,255,0.05); overflow: hidden; }
+.sm-bars .tr i { display: block; height: 100%; border-radius: 4px; }
+.sm-bars .tr i.n { background: rgba(147,163,187,0.55); }
+.sm[data-cat="wet"] .sm-bars .tr i.f { background: #338ced; }
+.sm[data-cat="dry"] .sm-bars .tr i.f { background: #e76624; }
+.sm[data-cat="normal"] .sm-bars .tr i.f { background: #93a3bb; }
+.sm-bars b { font-family: var(--mono); color: var(--ink); font-weight: 600; text-align: right; }
+.sm small { display: block; margin-top: 5px; font-size: 10.5px; color: var(--ink-3); }
 #next-card .progress { margin-top: 12px; }
 .sub-head { font-size: 11.5px; font-weight: 600; margin: 14px 0 6px; color: var(--ink); }
 .hbars { display: flex; flex-direction: column; gap: 4px; }

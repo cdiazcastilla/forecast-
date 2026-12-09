@@ -2,7 +2,8 @@ import './style.css';
 import { createGlobe } from './ui/globe.js';
 import { hourlyChart, dailyChart, modelsChart, tempChart } from './ui/charts.js';
 import { CITIES, DEFAULT_CITY, COLOMBIA_BBOX } from './data/cities.js';
-import { fetchOverview, fetchGrid, fetchClimate, geocode, MODEL_LABELS } from './data/api.js';
+import { fetchOverview, fetchGrid, fetchClimate, fetchSeasonal, geocode, MODEL_LABELS } from './data/api.js';
+import { computeOutlook, ensoText } from './data/seasonal.js';
 import { rankCrops, plantingMonths, pisoTermico, MESES } from './data/crops.js';
 import { latestFrame, frameAt, valueAt, cellMean } from './data/imerg.js';
 import { intensityLabel } from './ai/model.js';
@@ -142,10 +143,57 @@ async function loadAgro(loc, id) {
     const c = await fetchClimate(loc.lat, loc.lng);
     if (id !== state.reqId) return;
     renderAgro(c);
+    loadSeasonal(loc, id, c);
   } catch {
     if (id !== state.reqId) return;
     $('agro-badge').textContent = 'sin datos';
     $('agro-list').innerHTML = '<div class="empty">No se pudo obtener el clima histórico de este punto. Intenta de nuevo en un momento.</div>';
+    $('season-badge').textContent = 'sin datos';
+    $('season-months').innerHTML = '<div class="empty">Sin clima histórico no se puede comparar con lo normal.</div>';
+  }
+}
+
+// ---------- Tendencia 3 meses ----------
+let ensoPromise = null;
+function loadEnso() {
+  ensoPromise = ensoPromise || fetch(new URL('data/enso.json', location.href.split('#')[0]), { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  return ensoPromise;
+}
+async function loadSeasonal(loc, id, clim) {
+  $('season-badge').textContent = 'calculando…'; $('season-badge').className = 'badge';
+  $('season-months').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+  loadEnso().then((e) => {
+    const t = ensoText(e);
+    $('enso').className = `enso ${t ? t.cls : ''}`;
+    $('enso').innerHTML = t
+      ? `<span class="enso-i">${t.icon}</span><div><div class="enso-t">${t.title}<span>Niño 3.4: ${t.anom > 0 ? '+' : ''}${t.anom.toFixed(1)} °C</span></div><small>${t.text}</small></div>`
+      : '<span class="enso-i">🌊</span><div><div class="enso-t">El Niño / La Niña</div><small>Estado del Pacífico no disponible en este momento.</small></div>';
+  });
+  try {
+    const sea = await fetchSeasonal(loc.lat, loc.lng);
+    if (id !== state.reqId) return;
+    const months = computeOutlook(sea, clim.monthly);
+    if (!months.length) throw new Error('sin meses');
+    const wet = months.filter((m) => m.cat === 'wet').length, dry = months.filter((m) => m.cat === 'dry').length;
+    $('season-badge').textContent = wet > dry ? 'más lluvioso' : dry > wet ? 'más seco' : wet ? 'mixta' : 'cerca de lo normal';
+    $('season-badge').className = 'badge ok';
+    const max = Math.max(...months.flatMap((m) => [m.mean, m.normal]), 1);
+    $('season-months').innerHTML = months.map((m) => {
+      const pct = Math.round((m.ratio - 1) * 100);
+      const tag = m.cat === 'wet' ? `Más lluvioso (+${pct}%)` : m.cat === 'dry' ? `Más seco (${pct}%)` : `Normal (${pct >= 0 ? '+' : ''}${pct}%)`;
+      return `<div class="sm" data-cat="${m.cat}">
+        <div class="sm-h"><b>${m.longLabel}</b><span class="sm-tag">${tag}</span></div>
+        <div class="sm-bars">
+          <span>Normal</span><span class="tr"><i class="n" style="width:${(m.normal / max) * 100}%"></i></span><b>${Math.round(m.normal)} mm</b>
+          <span>Esperado</span><span class="tr"><i class="f" style="width:${(m.mean / max) * 100}%"></i></span><b>${Math.round(m.mean)} mm</b>
+        </div>
+        <small>${m.agree} de ${m.members} escenarios del modelo coinciden</small>
+      </div>`;
+    }).join('');
+  } catch {
+    if (id !== state.reqId) return;
+    $('season-badge').textContent = 'no disponible';
+    $('season-months').innerHTML = '<div class="empty">El pronóstico estacional no respondió. Intenta más tarde.</div>';
   }
 }
 function renderAgro(c) {

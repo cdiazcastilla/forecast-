@@ -10,6 +10,7 @@ Plataforma web con un **globo 3D interactivo** que muestra el estado del tiempo 
 - **Capas en vivo**: imagen infrarroja del satélite **GOES-East** (NASA GIBS) con los topes nubosos, y **lluvia observada por satélite NASA GPM IMERG** (cada 30 min, ~10 km, últimas 24 h animadas). Los colores de la imagen se convierten de vuelta a mm/h con la paleta oficial de NASA, así que se ven los valores en el mapa y en tu ubicación.
 - **Clic en cualquier punto de Colombia** o búsqueda de cualquier municipio (geocodificación) para obtener su predicción.
 - **¿Qué sembrar aquí?**: ranking de 20 cultivos colombianos (café, cacao, aguacate Hass, papa, plátano, arroz…) según la altitud, la temperatura y la lluvia histórica del punto (ERA5-Land 2015–2024), con los mejores meses para sembrar (inicio de cada temporada de lluvias). Orientativo: no incluye suelos ni mercado.
+- **Tendencia próximos 3 meses**: para cada uno de los próximos 3 meses, lluvia esperada por el modelo estacional NOAA CFSv2 (vía Open-Meteo Seasonal) frente a la lluvia normal del lugar (ERA5 2015–2024): *más lluvioso*, *normal* o *más seco* (umbral ±20 %), con cuántos escenarios coinciden. Incluye el estado actual de **El Niño / La Niña** (anomalía Niño 3.4 de NOAA CPC, actualizada cada hora por el backend en `data/enso.json`). Es una tendencia, no un pronóstico diario.
 - **Dashboard**: condiciones actuales, anillo de probabilidad de lluvia en 24 h, próxima ventana de lluvia con rango de mm, totales hoy/mañana/7 días, lista de "¿cuándo lloverá?", gráficas de 72 h (probabilidad + mm con banda de incertidumbre), 16 días, comparación de modelos, temperatura/humedad y tabla de datos.
 
 ## El modelo de IA (HydroNet-CO)
@@ -33,7 +34,8 @@ Si algún servicio no responde, la app degrada con elegancia (por ejemplo, a con
 
 | Fuente | Uso |
 |---|---|
-| [Open-Meteo](https://open-meteo.com) Forecast / Historical Forecast / Ensemble / Archive (ERA5) / Geocoding | modelos NWP, ensambles, entrenamiento |
+| [Open-Meteo](https://open-meteo.com) Forecast / Historical Forecast / Ensemble / Archive (ERA5) / Seasonal (CFSv2) / Geocoding | modelos NWP, ensambles, entrenamiento, tendencia a 3 meses |
+| [NOAA CPC](https://www.cpc.ncep.noaa.gov) ONI y Niño 3.4 semanal | estado de El Niño / La Niña |
 | [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) — GOES-East ABI banda 13 | nubes en tiempo casi real |
 | [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) — GPM IMERG Early Run | lluvia observada por satélite (mm/h) |
 
