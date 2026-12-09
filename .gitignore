@@ -4,3 +4,6 @@ dist
 __pycache__/
 .imerg-state/
 dist-data/
+.env
+.env.local
+.env.*.local

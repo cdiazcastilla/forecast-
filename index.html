@@ -25,6 +25,14 @@
     </div>
     <div class="top-right">
       <button id="locate" class="btn ghost" title="Usar mi ubicación">◎ Mi ubicación</button>
+      <div class="pop-wrap">
+        <button id="places-btn" class="btn ghost" title="Tus lugares guardados">★ Mis lugares</button>
+        <div id="places-pop" class="pop glass" hidden>
+          <div class="pop-head">Mis lugares <small id="places-where"></small></div>
+          <div id="places-list" class="places-list"></div>
+        </div>
+      </div>
+      <button id="account-btn" class="btn account" hidden>Ingresar</button>
       <div class="live"><span class="dot"></span><span id="live-text">Conectando…</span></div>
       <div class="clock"><span id="clock">--:--</span><small>Hora Colombia</small></div>
     </div>
@@ -65,7 +73,7 @@
     <div class="dash">
       <div class="col col-a">
         <section class="card glass" id="now-card">
-          <div class="card-head"><span class="eyebrow">Ahora</span><span id="loc-name" class="loc">—</span></div>
+          <div class="card-head"><span class="eyebrow">Ahora</span><span class="loc-wrap"><span id="loc-name" class="loc">—</span><button id="save-place" class="star" title="Guardar en Mis lugares">☆</button></span></div>
           <div class="now">
             <div class="now-temp"><span id="now-temp">--</span><sup>°C</sup></div>
             <div class="now-desc">
@@ -149,6 +157,31 @@
   </main>
 
   <div id="toast" class="toast"></div>
+  <div id="auth-modal" class="modal" hidden>
+    <div class="modal-box glass">
+      <button class="modal-x" id="auth-close" title="Cerrar">×</button>
+      <div id="auth-in">
+        <h3>Ingresa a Deepr Forecast</h3>
+        <p>Guarda tus fincas y lugares, y encuéntralos en cualquier dispositivo.</p>
+        <button id="auth-google" class="btn wide google" hidden>Continuar con Google</button>
+        <div class="or" id="auth-or" hidden><span>o con tu correo</span></div>
+        <form id="auth-form">
+          <input id="auth-email" type="email" required placeholder="tu@correo.com" autocomplete="email" />
+          <button class="btn wide primary" type="submit">Enviarme un enlace de acceso</button>
+        </form>
+        <p class="fine">Sin contraseñas: te llega un enlace al correo. Ábrelo en este mismo navegador.</p>
+      </div>
+      <div id="auth-sent" hidden>
+        <h3>Revisa tu correo 📬</h3>
+        <p>Te enviamos un enlace a <b id="auth-sent-to"></b>. Ábrelo desde este navegador para entrar. Si no aparece, mira en spam.</p>
+      </div>
+      <div id="auth-me" hidden>
+        <h3>Tu cuenta</h3>
+        <p id="auth-me-email"></p>
+        <button id="auth-out" class="btn wide">Cerrar sesión</button>
+      </div>
+    </div>
+  </div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

@@ -4,6 +4,7 @@ import { hourlyChart, dailyChart, modelsChart, tempChart } from './ui/charts.js'
 import { CITIES, DEFAULT_CITY, COLOMBIA_BBOX } from './data/cities.js';
 import { fetchOverview, fetchGrid, fetchClimate, fetchSeasonal, geocode, MODEL_LABELS } from './data/api.js';
 import { computeOutlook, ensoText } from './data/seasonal.js';
+import { AUTH_ENABLED, GOOGLE_ENABLED, initAuth, onAuthChange, currentUser, signInWithEmail, signInWithGoogle, signOut, listPlaces, savePlace, deletePlace, findPlace } from './data/auth.js';
 import { rankCrops, plantingMonths, pisoTermico, MESES } from './data/crops.js';
 import { latestFrame, frameAt, valueAt, cellMean } from './data/imerg.js';
 import { intensityLabel } from './ai/model.js';
@@ -90,6 +91,7 @@ async function selectLocation(loc, { fly = true } = {}) {
   const id = ++state.reqId;
   location.hash = `${loc.lat.toFixed(4)},${loc.lng.toFixed(4)},${encodeURIComponent(loc.name)}`;
   $('loc-name').textContent = loc.dep ? `${loc.name} · ${loc.dep}` : loc.name;
+  refreshStar();
   globe.setSelected(loc);
   renderSatObs();
   loadAgro(loc, id);
@@ -516,6 +518,94 @@ const fromHash = (() => {
   return { lat: +lat, lng: +lng, name: decodeURIComponent(name || 'Ubicación'), dep: '' };
 })();
 selectLocation(fromHash || DEFAULT_CITY, { fly: false });
+initAuth().then(async (u) => {
+  // con sesión y sin un lugar en el enlace, abre el primer lugar guardado
+  if (u && !fromHash) { const [first] = await listPlaces().catch(() => []); if (first) selectLocation(first); }
+});
 loadGrid();
 loadImerg();
 loadBackend();
+
+// ---------- Cuenta y Mis lugares ----------
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+var starPlace = null; // var: se usa antes de esta línea durante el arranque
+async function refreshStar() {
+  const loc = state.loc;
+  starPlace = loc ? await findPlace(loc).catch(() => null) : null;
+  if (loc !== state.loc) return;
+  $('save-place').classList.toggle('on', !!starPlace);
+  $('save-place').textContent = starPlace ? '★' : '☆';
+  $('save-place').title = starPlace ? 'Quitar de Mis lugares' : 'Guardar en Mis lugares';
+}
+$('save-place').onclick = async () => {
+  try {
+    if (starPlace) { await deletePlace(starPlace.id); toast('Lugar quitado de Mis lugares', 1800); }
+    else {
+      await savePlace(state.loc);
+      toast(currentUser() || !AUTH_ENABLED ? `★ ${state.loc.name} guardado en Mis lugares` : `★ Guardado en este navegador. Ingresa para tenerlo en todos tus dispositivos.`, 3000);
+    }
+  } catch (e) { toast(`No se pudo guardar: ${e.message}`); }
+  refreshStar(); if (!$('places-pop').hidden) renderPlaces();
+};
+
+async function renderPlaces() {
+  const list = $('places-list');
+  $('places-where').textContent = currentUser() ? 'en tu cuenta' : 'en este navegador';
+  let arr = [];
+  try { arr = await listPlaces(); } catch { list.innerHTML = '<div class="empty">No se pudieron cargar tus lugares.</div>'; return; }
+  const login = AUTH_ENABLED && !currentUser() ? '<div class="hint"><a data-login>Ingresa</a> para guardarlos en tu cuenta y verlos en cualquier dispositivo.</div>' : '';
+  list.innerHTML = (arr.length
+    ? arr.map((p) => `<div class="pl" data-id="${esc(p.id)}"><div><b>${esc(p.name)}</b><small>${p.dep ? `${esc(p.dep)} · ` : ''}${p.lat.toFixed(2)}, ${p.lng.toFixed(2)}</small></div><button data-del="${esc(p.id)}" title="Quitar">×</button></div>`).join('')
+    : '<div class="empty">Aún no tienes lugares. Toca la ☆ junto al nombre del lugar para guardarlo.</div>') + login;
+  list.querySelectorAll('.pl').forEach((el) => {
+    el.onclick = (ev) => {
+      const del = ev.target.closest('[data-del]');
+      const p = arr.find((x) => x.id === el.dataset.id);
+      if (del) { ev.stopPropagation(); deletePlace(p.id).then(() => { renderPlaces(); refreshStar(); }).catch((e) => toast(e.message)); return; }
+      $('places-pop').hidden = true;
+      selectLocation({ name: p.name, dep: p.dep, lat: p.lat, lng: p.lng });
+    };
+  });
+  list.querySelector('[data-login]')?.addEventListener('click', () => { $('places-pop').hidden = true; openAuth(); });
+}
+$('places-btn').onclick = (e) => { e.stopPropagation(); const pop = $('places-pop'); pop.hidden = !pop.hidden; if (!pop.hidden) renderPlaces(); };
+document.addEventListener('click', (e) => { if (!e.target.closest('.pop-wrap')) $('places-pop').hidden = true; });
+
+function openAuth() {
+  const u = currentUser();
+  $('auth-in').hidden = !!u; $('auth-sent').hidden = true; $('auth-me').hidden = !u;
+  if (u) $('auth-me-email').textContent = u.email || '';
+  $('auth-modal').hidden = false;
+  if (!u) setTimeout(() => $('auth-email').focus(), 50);
+}
+const closeAuth = () => { $('auth-modal').hidden = true; };
+$('auth-close').onclick = closeAuth;
+$('auth-modal').onclick = (e) => { if (e.target === $('auth-modal')) closeAuth(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeAuth(); $('places-pop').hidden = true; } });
+$('account-btn').onclick = openAuth;
+$('auth-google').hidden = !GOOGLE_ENABLED; $('auth-or').hidden = !GOOGLE_ENABLED;
+$('auth-google').onclick = () => signInWithGoogle().catch((e) => toast(`No se pudo ingresar con Google: ${e.message}`));
+$('auth-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const email = $('auth-email').value.trim();
+  const btn = e.submitter || $('auth-form').querySelector('button');
+  btn.disabled = true;
+  try {
+    await signInWithEmail(email);
+    $('auth-sent-to').textContent = email; $('auth-in').hidden = true; $('auth-sent').hidden = false;
+  } catch (err) {
+    toast(/rate|seconds/i.test(err.message) ? 'Espera un minuto antes de pedir otro enlace.' : `No se pudo enviar el enlace: ${err.message}`);
+  } finally { btn.disabled = false; }
+};
+$('auth-out').onclick = async () => { await signOut(); closeAuth(); toast('Sesión cerrada', 1500); };
+
+$('account-btn').hidden = !AUTH_ENABLED;
+onAuthChange((u) => {
+  const b = $('account-btn');
+  b.classList.toggle('in', !!u);
+  b.textContent = u ? `● ${u.user_metadata?.full_name || (u.email || '').split('@')[0]}` : 'Ingresar';
+  b.title = u ? `Sesión iniciada: ${u.email}` : 'Ingresa para guardar tus lugares';
+  refreshStar();
+  if (!$('places-pop').hidden) renderPlaces();
+  if (u && !$('auth-modal').hidden) closeAuth();
+});

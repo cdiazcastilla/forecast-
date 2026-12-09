@@ -16,6 +16,7 @@
   },
   "homepage": "https://github.com/cdiazcastilla/forecast-#readme",
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "d3": "^7.9.2",
     "globe.gl": "^2.46.2",
     "three": "^0.187.0",
