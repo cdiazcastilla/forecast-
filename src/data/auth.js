@@ -242,7 +242,7 @@ export async function askAssistant({ messages, context, onText, signal }) {
   if (!token) throw new Error('Inicia sesión para usar el asistente.');
   let r;
   try {
-    r = await fetch(`${URL_}/functions/v1/asistente`, {
+    r = await fetch(`${URL_}/functions/v1/${import.meta.env.VITE_AI_FUNCTION || 'asistente'}`, {
       method: 'POST', signal,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, apikey: KEY },
       body: JSON.stringify({ messages, context }),
