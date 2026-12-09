@@ -188,3 +188,6 @@ body.diving .lg-main, body.diving .lg-console, body.diving .lg-ticker, body.divi
   .lg-frame { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+.lg-legal { margin: 14px 0 0; font-size: 11px; line-height: 1.5; color: var(--ink-3, #7d8da6); text-align: center; }
+.lg-legal a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.lg-legal a:hover { color: var(--accent, #66b3ff); }
