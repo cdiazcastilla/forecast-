@@ -249,12 +249,13 @@ export function createScene(canvas, { reducedMotion = false, focus = { lat: 10, 
   }
   new ResizeObserver(resize).observe(canvas); resize();
 
-  const clock = new THREE.Clock();
+  const timer = new THREE.Timer();
   const ease = (t) => 1 - Math.pow(1 - t, 4);
   const labels = [];
   const tmp = new THREE.Vector3();
-  function frame() {
-    const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  function frame(now) {
+    timer.update(now);
+    const dt = Math.min(timer.getDelta(), 0.05), t = timer.getElapsed();
     uniforms.uTime.value = t; stars.material.uniforms.uTime.value = t;
 
     // intro: acercamiento desde lejos

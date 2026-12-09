@@ -65,6 +65,8 @@ export function authErrorText(e) {
   if (/same_password|different from the old/i.test(m)) return 'La nueva contraseña debe ser distinta a la anterior.';
   if (/rate|seconds|too many/i.test(m)) return 'Demasiados intentos. Espera un minuto y vuelve a intentar.';
   if (/valid email|invalid.*email/i.test(m)) return 'Ese correo no parece válido.';
+  if (/sending.*(confirmation|recovery|magic|email)|smtp/i.test(m)) return 'No pudimos enviar el correo de confirmación. Intenta de nuevo en unos minutos; si sigue, avísanos.';
+  if (/Database error/i.test(m)) return 'No pudimos crear la cuenta por un error del servidor. Intenta de nuevo en unos minutos.';
   if (/fetch|network/i.test(m)) return 'Sin conexión con el servidor. Revisa tu internet.';
   return e?.message || 'Algo salió mal. Intenta de nuevo.';
 }

@@ -194,6 +194,7 @@ $('form').onsubmit = (e) => {
       }
       await enter();
     } catch (ex) {
+      console.error('Auth:', ex?.status, ex?.code, ex?.message);
       fail($('err'), authErrorText(ex));
       if (/not confirmed|email_not_confirmed/i.test(`${ex.code} ${ex.message}`)) $('resend').hidden = false;
     }
