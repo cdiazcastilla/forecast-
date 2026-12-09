@@ -52,7 +52,6 @@ $('clouds').addEventListener('change', (e) => globe.setClouds(e.target.checked))
 $('zoom-in').onclick = () => globe.zoom(0.65);
 $('zoom-out').onclick = () => globe.zoom(1.5);
 $('center-co').onclick = () => globe.home();
-$('rotate').onclick = (e) => { const on = !e.currentTarget.classList.contains('on'); e.currentTarget.classList.toggle('on', on); globe.setAutoRotate(on); toast(on ? 'Rotación automática activada' : 'Rotación automática desactivada', 1500); };
 $('fullscreen').onclick = () => {
   const card = $('globe-card');
   if (document.fullscreenElement) document.exitFullscreen();

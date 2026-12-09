@@ -39,7 +39,7 @@ export async function createGlobe(el, { onPick }) {
     .labelLat('lat').labelLng('lng')
     // la fuente vectorial del globo no trae tildes: se normalizan sólo para la etiqueta 3D
     .labelText((d) => d.name.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
-    .labelSize(0.32).labelDotRadius(0.14).labelAltitude(0.012)
+    .labelSize(0.32).labelDotRadius(0.12).labelAltitude(0.012)
     .labelColor(() => 'rgba(230,240,255,0.85)').labelResolution(2)
     .onLabelClick((d) => onPick(d))
     .ringsData([]).ringColor(() => (t) => `rgba(120,200,255,${1 - t})`)
@@ -59,18 +59,8 @@ export async function createGlobe(el, { onPick }) {
   lights.forEach((l) => { if (l.type === 'DirectionalLight') l.intensity = 2.6; if (l.type === 'AmbientLight') l.intensity = 0.9; });
 
   const ctrl = globe.controls();
-  ctrl.autoRotate = false; ctrl.autoRotateSpeed = 0.35; ctrl.enableDamping = true; ctrl.maxDistance = 650; // minDistance: el que fija globe.gl (a pocos km del suelo)
+  ctrl.autoRotate = false; // el usuario mueve el globo a su gusto ctrl.enableDamping = true; ctrl.maxDistance = 650; // minDistance: el que fija globe.gl (a pocos km del suelo)
 
-  // Rotación automática: sólo cuando el usuario lleva un rato sin tocar el globo.
-  const IDLE_MS = 12000;
-  let rotateEnabled = true, idleTimer = null;
-  const armIdle = () => {
-    ctrl.autoRotate = false;
-    clearTimeout(idleTimer);
-    if (rotateEnabled) idleTimer = setTimeout(() => { ctrl.autoRotate = true; }, IDLE_MS);
-  };
-  ctrl.addEventListener('start', armIdle);
-  armIdle();
 
   globe.pointOfView({ lat: 22, lng: -40, altitude: 3.2 });
   const HOME = { lat: 6, lng: -72, altitude: 1.8 }; // planeta completo con Colombia al frente
@@ -102,6 +92,7 @@ export async function createGlobe(el, { onPick }) {
   }
   grid.push({ lat: 12.55, lng: -81.72 }); // San Andrés
 
+  let barRadius = 0.22;
   const state = { clouds: true, mode: 'forecast', cloudsLoaded: false };
 
   const api = {
@@ -109,27 +100,25 @@ export async function createGlobe(el, { onPick }) {
     setSelected(p) {
       globe.ringsData([{ lat: p.lat, lng: p.lng }]);
     },
-    flyTo(p, alt = 1.15) { armIdle(); globe.pointOfView({ lat: p.lat, lng: p.lng, altitude: alt }, 1600); },
-    home() { armIdle(); globe.pointOfView(HOME, 1200); },
+    flyTo(p, alt = 1.15) { globe.pointOfView({ lat: p.lat, lng: p.lng, altitude: alt }, 1600); },
+    home() { globe.pointOfView(HOME, 1200); },
     zoom(factor) {
-      armIdle();
       const pov = globe.pointOfView();
       globe.pointOfView({ ...pov, altitude: Math.min(5.5, Math.max(0.0008, pov.altitude * factor)) }, 450);
     },
-    setAutoRotate(v) { rotateEnabled = v; if (!v) { ctrl.autoRotate = false; clearTimeout(idleTimer); } else ctrl.autoRotate = true; },
     setClouds(v) { state.clouds = v; if (clouds) clouds.visible = v; },
     showForecast(cells) {
       globe.pointsData(cells)
         .pointAltitude((d) => Math.min(0.18, 0.004 + Math.sqrt(d.v) * 0.022))
         .pointColor((d) => rainColor(d.v))
-        .pointRadius(() => 0.22)
+        .pointRadius(() => barRadius)
         .pointLabel((d) => `<div class="gl-tip"><b>${d.v.toFixed(1)} mm</b><span>${d.p != null ? `prob. ${Math.round(d.p)}%` : ''}</span><em>${d.lat.toFixed(2)}, ${d.lng.toFixed(2)}</em></div>`);
     },
     showObserved(cells) {
       globe.pointsData(cells)
         .pointAltitude((d) => Math.min(0.18, 0.004 + Math.sqrt(d.v) * 0.03))
         .pointColor((d) => rainColor(d.v))
-        .pointRadius(() => 0.22)
+        .pointRadius(() => barRadius)
         .pointLabel((d) => `<div class="gl-tip"><b>${d.v.toFixed(1)} mm/h</b><span>máx. en la celda ${d.max.toFixed(1)} mm/h</span><em>NASA GPM IMERG · ${d.lat.toFixed(2)}, ${d.lng.toFixed(2)}</em></div>`);
     },
     /** Capa de lluvia satelital como textura sobre toda la esfera (null = ocultar). */
@@ -155,7 +144,7 @@ export async function createGlobe(el, { onPick }) {
     resize() { globe.width(el.clientWidth).height(el.clientHeight); },
   };
   // Cambio automático entre Blue Marble (lejos) y teselas HD (cerca)
-  let hd = false;
+  let hd = false, labelBucket = null;
   globe.globeTileEngineMaxLevel(17).onZoom((pov) => {
     const want = hd ? pov.altitude < HD_OFF : pov.altitude < HD_ON;
     if (want !== hd) {
@@ -167,6 +156,16 @@ export async function createGlobe(el, { onPick }) {
     const fade = Math.min(1, Math.max(0, (pov.altitude - 0.02) / 0.1));
     if (clouds) clouds.material.opacity = 0.75 * fade;
     if (rainMesh) rainMesh.material.opacity = 0.95 * Math.max(0.35, fade);
+    // etiquetas de ciudades: tamaño constante en pantalla (si no, crecen al acercarse)
+    const bucket = Math.round(Math.log(Math.min(pov.altitude, 1.15)) / Math.log(1.3));
+    if (bucket !== labelBucket) {
+      labelBucket = bucket;
+      const k = Math.pow(1.3, bucket) / 1.15;
+      const size = 0.32 * Math.pow(k, 0.6);
+      globe.labelSize(size).labelDotRadius(size * 0.38);
+      barRadius = 0.22 * Math.pow(k, 0.75); // columnas de lluvia más delgadas de cerca
+      globe.pointRadius(() => barRadius);
+    }
     api.onAltitude?.(pov.altitude);
   });
 
