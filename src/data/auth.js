@@ -228,3 +228,48 @@ export async function saveAlert(placeId, kind, threshold, enabled) {
   );
   if (error) throw error;
 }
+
+// ---------- Asistente con IA (Supabase Edge Function «asistente») ----------
+/**
+ * Envía la conversación y el contexto del lugar; llama onText(trozo) a medida que llega la respuesta.
+ * Devuelve { left } (preguntas que quedan hoy). Lanza Error con un mensaje para mostrar al usuario.
+ */
+export async function askAssistant({ messages, context, onText, signal }) {
+  const c = await client();
+  if (!c) throw new Error('El asistente necesita las cuentas de usuario activadas.');
+  const { data } = await c.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error('Inicia sesión para usar el asistente.');
+  let r;
+  try {
+    r = await fetch(`${URL_}/functions/v1/asistente`, {
+      method: 'POST', signal,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, apikey: KEY },
+      body: JSON.stringify({ messages, context }),
+    });
+  } catch (e) {
+    if (e.name === 'AbortError') throw e;
+    throw new Error('No hay conexión con el asistente. Revisa tu internet.');
+  }
+  if (!r.ok || !r.body) {
+    const b = await r.json().catch(() => null);
+    throw new Error(b?.error || (r.status === 404 ? 'El asistente aún no está publicado.' : `El asistente no respondió (HTTP ${r.status}).`));
+  }
+  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = '', left = null;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    let i;
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 2);
+      if (!line.startsWith('data:')) continue;
+      const ev = JSON.parse(line.slice(5));
+      if (ev.error) throw new Error(ev.error);
+      if (ev.t) onText(ev.t);
+      if (ev.done) left = ev.left;
+    }
+  }
+  return { left };
+}

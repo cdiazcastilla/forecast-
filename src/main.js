@@ -164,7 +164,7 @@ function resetAI() {
 }
 
 // ---------- terreno, suelo, subsuelo y ríos ----------
-const analysis = createAnalysis({ listPlaces, onGo: (p) => pickPoint(p) });
+const analysis = createAnalysis({ listPlaces, onGo: (p) => pickPoint(p), onLogin: () => goLogin() });
 function rain72Of(ov) {
   const H = ov?.hourly; if (!H) return null;
   const now = ov.current?.time?.slice(0, 13) || '';
@@ -189,7 +189,7 @@ function startSite(loc, ov, id) {
 $('agro-more').onclick = () => openAnalysis('cultivos');
 function openAnalysis(tab = 'resumen') {
   if (!state.loc || !state.site) return;
-  analysis.open({ loc: state.loc, site: state.site, climate: state.climate, hourly: state.overview?.hourly, todayKey: todayKey() }, tab);
+  analysis.open({ loc: state.loc, site: state.site, climate: state.climate, hourly: state.overview?.hourly, daily: state.overview?.daily, todayKey: todayKey() }, tab);
 }
 
 // ---------- ¿Qué sembrar aquí? ----------

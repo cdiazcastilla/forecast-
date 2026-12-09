@@ -57,6 +57,18 @@ guarda los lugares en el navegador y los sube a la cuenta al iniciar sesión.
    Nunca en el chat ni en el repo. Para probar sin enviar: Actions → *Alertas de lluvia por correo* → Run workflow
    (con *Prueba* marcada sólo muestra lo que enviaría).
 
+10. **Asistente con IA** (pestaña *🤖 Asistente IA* del análisis del lugar):
+   - SQL Editor → pegar `migrations/20261212000000_ai_assistant.sql` → Run (cupo diario de preguntas por usuario).
+   - Clave de Claude: en [console.anthropic.com](https://console.anthropic.com) → API Keys → crear una. Guardarla en
+     Supabase → Edge Functions → Secrets → `ANTHROPIC_API_KEY`. Nunca en el chat, el repo ni la web.
+     Conviene poner un límite de gasto mensual en la consola de Anthropic (Settings → Limits).
+   - Publicar la función: crear un token en Supabase → Account → Access Tokens y guardarlo en GitHub → Settings →
+     Secrets → `SUPABASE_ACCESS_TOKEN`; luego Actions → *Publicar asistente IA* → Run workflow (y se vuelve a publicar
+     sola con cada cambio en `supabase/functions/`).
+   - Opcionales (Edge Functions → Secrets): `ASSISTANT_DAILY_LIMIT` (preguntas por usuario y día, 25 por defecto),
+     `ASSISTANT_MODEL` (`claude-opus-5-5` por defecto), `ASSISTANT_EFFORT` (`low` por defecto; `medium` razona más).
+   - El consumo por usuario y día (preguntas y tokens) queda en la tabla `ai_usage`.
+
 ## Desarrollo local
 
 ```bash

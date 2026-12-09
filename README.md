@@ -19,6 +19,7 @@ Plataforma web con un **globo 3D interactivo** que muestra el estado del tiempo 
 - **Cuentas y "Mis lugares"**: cada usuario guarda sus fincas y lugares (☆ junto al nombre del lugar) y los ve en cualquier dispositivo. Ingreso con correo y contraseña (confirmación y recuperación por correo de Deepr Labs) o con Google, vía **Supabase**. Los datos de cada usuario están aislados con Row Level Security. Sin cuenta, los lugares se guardan en el navegador y se suben al iniciar sesión. Configuración en [`supabase/README.md`](supabase/README.md).
 - **Perfil**: cambiar el nombre, ver, renombrar y quitar los lugares guardados, cambiar la contraseña y borrar la cuenta (con todos sus datos).
 - **Alertas por correo**: en cada lugar guardado, el usuario activa avisos como *lluvia de mañana ≥ 20 mm*, *probabilidad ≥ 80 %*, *≥ 5 días seguidos sin lluvia*, *río cercano con desbordamiento posible/probable/extremo* (GloFAS, próximos 10 días) o *calor para el ganado THI ≥ 79* (mañana). Cada hora, `backend/send_alerts.py` (dentro de `deploy.yml`) revisa el pronóstico de Open-Meteo y, entre las 17:00 y las 22:00 hora local del lugar, envía un correo de Deepr Labs vía **Resend** (máx. uno al día por usuario): *«Mañana caerán ~25 mm en La Esperanza»*.
+- **Asistente con IA** (🤖 en el análisis del lugar): chat en lenguaje natural que responde con los datos reales del punto —clima, pronóstico, suelo, subsuelo, relieve, río, aptitud de cultivos y pastos, estrés por calor— ( *¿qué siembro este semestre?*, *¿muevo las vacas a tierras altas?*, *¿cómo mejoro este suelo?*). Corre en una Supabase Edge Function (`supabase/functions/asistente`) con Claude de Anthropic, en streaming, sólo para usuarios con sesión y con un cupo diario de preguntas.
 - **Página de ingreso** (`login.html`): Tierra 3D propia en three.js con el terminador día/noche real de la hora actual, luces nocturnas (NASA Black Marble), nubes procedurales animadas, atmósfera, satélites en órbita (GPM, GOES-16), lluvia en vivo en 18 ciudades del mundo y una animación de inmersión al ingresar. El planeta gira hacia la región del usuario según su zona horaria.
 - **Dashboard**: condiciones actuales, anillo de probabilidad de lluvia en 24 h, próxima ventana de lluvia con rango de mm, totales hoy/mañana/7 días, lista de "¿cuándo lloverá?", gráficas de 72 h (probabilidad + mm con banda de incertidumbre), 16 días, comparación de modelos, temperatura/humedad y tabla de datos.
 
@@ -101,6 +102,7 @@ src/
   data/soil.js       suelo (SoilGrids), humedad por capas y subsuelo profundo
   data/livestock.js  pastos, estrés por calor (THI) y trashumancia
   ui/analysis.js     tarjeta y ventana de análisis del lugar
+  ui/assistant.js    chat del asistente con IA y resumen de datos del lugar que recibe
 backend/
   imerg_ingest.py    ingesta horaria de IMERG (GitHub Actions + NASA Earthdata)
   send_alerts.py     alertas por correo: lluvia, sequía, ríos y calor (Supabase + Open-Meteo + Resend)

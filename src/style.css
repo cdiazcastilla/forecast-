@@ -471,3 +471,27 @@ table.data td:first-child, table.data th:first-child { text-align: left; }
   .rc-scroll { overflow-x: auto; margin: 0 -4px; }
   .rc-scroll .river-chart { min-width: 620px; }
 }
+
+/* ---------- asistente con IA ---------- */
+.ai-chat { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.ai-log { display: flex; flex-direction: column; gap: 10px; max-height: 52vh; overflow-y: auto; padding: 2px 2px 4px; scrollbar-width: thin; }
+.ai-msg { max-width: 86%; padding: 10px 13px; border-radius: 14px; font-size: 13.5px; line-height: 1.55; color: var(--ink); }
+.ai-msg p { margin: 0 0 6px; } .ai-msg p:last-child { margin-bottom: 0; }
+.ai-msg p.h { font-weight: 700; margin-top: 6px; }
+.ai-msg ul, .ai-msg ol { margin: 2px 0 6px; padding-left: 20px; } .ai-msg li { margin: 2px 0; }
+.ai-msg.assistant { align-self: flex-start; background: rgba(102,179,255,0.07); border: 1px solid rgba(102,179,255,0.18); border-bottom-left-radius: 4px; }
+.ai-msg.user { align-self: flex-end; background: linear-gradient(135deg, #2f7fd8, #3d6fe0); color: #fff; border-bottom-right-radius: 4px; white-space: pre-wrap; }
+.ai-msg.err { background: rgba(255,107,107,0.08); border-color: rgba(255,107,107,0.35); }
+.ai-msg.user.err { opacity: 0.55; }
+.ai-sug { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-sug[hidden] { display: none; }
+.ai-sug button { border: 1px solid var(--line); background: rgba(255,255,255,0.03); color: var(--ink-2); border-radius: 10px; padding: 7px 10px; font-size: 12px; cursor: pointer; text-align: left; }
+.ai-sug button:hover { color: var(--ink); border-color: rgba(102,179,255,0.4); }
+.ai-form { display: flex; gap: 8px; align-items: flex-end; }
+.ai-form textarea { flex: 1; resize: none; min-height: 44px; max-height: 140px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,0.04); color: var(--ink); font: inherit; font-size: 13.5px; }
+.ai-form textarea:focus { outline: none; border-color: rgba(102,179,255,0.5); }
+.ai-form .btn { height: 44px; padding: 0 18px; }
+.ai-foot { font-size: 10.5px; line-height: 1.45; }
+.ai-gate { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 30px 16px; }
+.ai-gate span { font-size: 34px; } .ai-gate b { font-size: 16px; } .ai-gate p { margin: 0; max-width: 460px; color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+@media (max-width: 900px) { .ai-msg { max-width: 94%; } .ai-log { max-height: 48vh; } }
