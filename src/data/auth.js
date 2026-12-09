@@ -210,6 +210,8 @@ export const ALERT_KINDS = {
   rain_day_mm: { label: 'Lluvia mañana ≥', unit: 'mm', def: 20, min: 1, max: 300 },
   rain_prob: { label: 'Probabilidad mañana ≥', unit: '%', def: 80, min: 10, max: 100 },
   dry_spell_days: { label: 'Días seguidos sin lluvia ≥', unit: 'días', def: 5, min: 2, max: 7 },
+  flood_risk: { label: 'Río cercano:', unit: '', def: 2, min: 2, max: 4, options: [[2, 'desbordamiento posible'], [3, 'desbordamiento probable'], [4, 'creciente extrema']] },
+  heat_stress: { label: 'Calor para el ganado, THI ≥', unit: 'THI', def: 79, min: 68, max: 99 },
 };
 
 export async function listAlerts() {

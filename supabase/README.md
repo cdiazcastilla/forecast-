@@ -50,7 +50,8 @@ guarda los lugares en el navegador y los sube a la cuenta al iniciar sesión.
 
 7. **Alertas por correo y borrar cuenta**: SQL Editor → pegar `migrations/20261210000000_alerts_profile.sql` → Run.
    Crea `alert_targets()` (sólo la puede usar la clave secreta) y `delete_my_account()` (cada usuario borra la suya).
-8. **Secretos del backend de alertas** (GitHub → Settings → Secrets and variables → Actions → New repository secret):
+8. **Alertas de ríos y de calor para el ganado**: SQL Editor → pegar `migrations/20261211000000_farm_alerts.sql` → Run.
+9. **Secretos del backend de alertas** (GitHub → Settings → Secrets and variables → Actions → New repository secret):
    - `SUPABASE_SERVICE_KEY`: Supabase → Project Settings → API Keys → *Secret keys* → crear una nueva (`sb_secret_...`).
    - `RESEND_API_KEY`: Resend → API Keys → crear una con *Sending access* (puede ser distinta a la del SMTP).
    Nunca en el chat ni en el repo. Para probar sin enviar: Actions → *Alertas de lluvia por correo* → Run workflow

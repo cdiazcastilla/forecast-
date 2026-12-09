@@ -130,6 +130,10 @@
         </section>
       </div>
       <div class="col col-b">
+        <section class="card glass" id="site-card">
+          <div class="card-head"><span class="eyebrow">🔬 Terreno, suelo y ríos</span><span class="badge" id="site-badge">analizando…</span></div>
+          <div id="site-body"></div>
+        </section>
         <section class="card glass" id="agro-card">
           <div class="card-head"><span class="eyebrow">🌱 ¿Qué sembrar aquí?</span><span class="badge" id="agro-badge">analizando…</span></div>
           <div class="agro-clim" id="agro-clim">
@@ -142,7 +146,8 @@
           <div id="agro-months" class="agro-months"></div>
           <div class="sub-head">Cultivos más aptos para este clima</div>
           <div id="agro-list" class="agro-list"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
-          <p class="agro-note">Orientativo: según clima (ERA5-Land 2015–2024) y altitud. No considera suelo, pendiente, riego ni mercado; confírmalo con un agrónomo o con AGROSAVIA.</p>
+          <p class="agro-note" id="agro-note">Aptitud según clima, relieve y suelo. Orientativo: confírmalo con un agrónomo.</p>
+          <button class="btn wide" id="agro-more" style="margin-top:10px">🔬 Ver todos los cultivos, pastos para ganado y por qué</button>
         </section>
         <section class="card glass" id="season-card">
           <div class="card-head"><span class="eyebrow">📅 Tendencia próximos 3 meses</span><span class="badge" id="season-badge">calculando…</span></div>

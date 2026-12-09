@@ -3,7 +3,8 @@
 Se ejecuta cada hora (GitHub Actions). Para cada alerta activa de cada usuario:
   1. Pide el pronóstico diario del lugar a Open-Meteo (en la zona horaria del lugar).
   2. Si en el lugar ya son entre las 17:00 y las 21:59, y la alerta no se envió hoy,
-     evalúa la condición para mañana (lluvia ≥ X mm, probabilidad ≥ X %, X días secos).
+     evalúa la condición para mañana (lluvia ≥ X mm, probabilidad ≥ X %, X días secos,
+     estrés por calor del ganado THI ≥ X) o para los próximos 10 días (río desbordado, nivel ≥ X).
   3. Envía UN correo por usuario con todas sus alertas cumplidas (Resend, remitente Deepr Labs)
      y marca last_sent_at para no repetir el mismo día.
 
@@ -19,6 +20,7 @@ Sólo usa la biblioteca estándar de Python.
 from __future__ import annotations
 
 import html
+import math
 import json
 import os
 import sys
@@ -31,6 +33,7 @@ from datetime import datetime, timedelta, timezone
 SEND_FROM_HOUR, SEND_TO_HOUR = 17, 22  # ventana local de envío [17:00, 22:00)
 UA = 'deepr-forecast-alerts/1.0'
 OM = 'https://api.open-meteo.com/v1/forecast'
+FLOOD = 'https://flood-api.open-meteo.com/v1/flood'
 DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo']
 
 
@@ -86,6 +89,7 @@ def forecasts(points: list[tuple[float, float]]) -> dict:
             'longitude': ','.join(f'{p[1]:.3f}' for p in chunk),
             'timezone': 'auto', 'forecast_days': 8,
             'daily': 'precipitation_sum,precipitation_probability_max',
+            'hourly': 'temperature_2m,relative_humidity_2m',
         })
         r = http('GET', f'{OM}?{qs}')
         r = r if isinstance(r, list) else [r]
@@ -94,8 +98,69 @@ def forecasts(points: list[tuple[float, float]]) -> dict:
     return out
 
 
+# ---------------- Ríos (GloFAS) ----------------
+RIVER_NAMES = {2: 'desbordamiento posible', 3: 'desbordamiento probable', 4: 'creciente extrema'}
+
+
+def river(lat: float, lng: float, today: str) -> dict | None:
+    """Caudal del río más cercano: crecientes de 2/5/20 años (Gumbel, desde 1984) y pronóstico de 10 días.
+    Misma regla que la web (src/data/rivers.js). None si no hay río representable."""
+    end = (datetime.fromisoformat(today) - timedelta(days=2)).date().isoformat()
+    h = http('GET', f"{FLOOD}?{urllib.parse.urlencode({'latitude': f'{lat:.3f}', 'longitude': f'{lng:.3f}', 'daily': 'river_discharge', 'start_date': '1984-01-01', 'end_date': end})}", timeout=90)
+    t, q = h['daily']['time'], h['daily']['river_discharge']
+    by_year: dict[str, float] = {}
+    vals = []
+    for d, v in zip(t, q):
+        if v is None:
+            continue
+        vals.append(v)
+        by_year[d[:4]] = max(by_year.get(d[:4], 0), v)
+    if len(vals) < 3650:
+        return None
+    maxima = [v for y, v in by_year.items() if y != end[:4]]
+    mu = sum(maxima) / len(maxima)
+    sd = (sum((v - mu) ** 2 for v in maxima) / len(maxima)) ** 0.5
+    beta = sd * 6 ** 0.5 / 3.141592653589793
+    u = mu - 0.5772 * beta
+    rp = lambda T: u - beta * math.log(-math.log(1 - 1 / T))
+    vals.sort()
+    median = vals[len(vals) // 2]
+    if median < 2:  # quebrada: GloFAS no es fiable, no se alerta
+        return None
+    q2, q5, q20 = rp(2), rp(5), rp(20)
+    lvl = lambda v: 0 if v is None else 4 if v >= q20 else 3 if v >= q5 else 2 if v >= q2 else 0
+    f = http('GET', f"{FLOOD}?{urllib.parse.urlencode({'latitude': f'{lat:.3f}', 'longitude': f'{lng:.3f}', 'daily': 'river_discharge_median,river_discharge_max', 'forecast_days': 10})}")
+    D = f['daily']
+    days = [(d, lvl(m), lvl(x), m) for d, m, x in zip(D['time'], D['river_discharge_median'], D['river_discharge_max']) if d >= today]
+    if not days:
+        return None
+    level = max(max(d[1] for d in days), max(d[2] for d in days) - 1)
+    first = next((d for d in days if d[1] >= 2), None) or next((d for d in days if d[2] >= 2), None)
+    peak = max(days, key=lambda d: d[3] or 0)
+    return {'level': level, 'first': first[0] if first else None, 'peak': peak[3] or 0, 'q2': q2, 'median': median}
+
+
+def max_thi(fc: dict, day: str) -> tuple[float, float] | None:
+    """THI máximo (índice temperatura-humedad del ganado) y temperatura máxima del día, del pronóstico horario."""
+    H = fc.get('hourly') or {}
+    best = None
+    for t, T, rh in zip(H.get('time', []), H.get('temperature_2m', []), H.get('relative_humidity_2m', [])):
+        if not t.startswith(day) or T is None or rh is None:
+            continue
+        v = (1.8 * T + 32) - (0.55 - 0.0055 * rh) * (1.8 * T - 26)
+        if best is None or v > best[0]:
+            best = (v, T)
+    return best
+
+
+THI_TIPS = [(79, 'estrés leve: agua fresca a voluntad y sombra'),
+            (89, 'estrés moderado: pastorear temprano y al atardecer, no mover ganado al mediodía'),
+            (99, 'estrés severo: sombra obligatoria, agua extra y no transportar animales'),
+            (999, 'emergencia: riesgo de muerte por calor, refrescar a los animales y suspender manejos')]
+
+
 # ---------------- Reglas ----------------
-def evaluate(t: dict, fc: dict, now_utc: datetime) -> dict | None:
+def evaluate(t: dict, fc: dict, now_utc: datetime, river_of=None) -> dict | None:
     """Devuelve el mensaje si la alerta se cumple y toca enviarla ahora; si no, None."""
     off = timedelta(seconds=fc.get('utc_offset_seconds', 0))
     local = now_utc + off
@@ -127,6 +192,28 @@ def evaluate(t: dict, fc: dict, now_utc: datetime) -> dict | None:
         return {'icon': '☔', 'title': f'Mañana hay {round(pr[i])}% de probabilidad de lluvia en {place}',
                 'detail': f'{wd.capitalize()}: se esperan ~{fmt(mm[i])} mm. Tu alerta: ≥ {round(thr)}%.',
                 'mm': mm[i]}
+    if k == 'heat_stress':
+        m = max_thi(fc, tomorrow)
+        if m and m[0] >= thr:
+            tip = next(x for lim, x in THI_TIPS if m[0] < lim)
+            return {'icon': '🐄', 'title': f'Mañana calor fuerte para el ganado en {place} (THI {round(m[0])})',
+                    'detail': f'{wd.capitalize()}: hasta {round(m[1])} °C. Índice temperatura-humedad {round(m[0])}, {tip}. Tu alerta: THI ≥ {round(thr)}.',
+                    'mm': 50 + m[0]}
+        return None
+    if k == 'flood_risk':
+        # un aviso cada 2 días mientras dure la creciente
+        if last and (now_utc - datetime.fromisoformat(last.replace('Z', '+00:00'))).total_seconds() < 40 * 3600:
+            return None
+        r = river_of(t['lat'], t['lng'], local.date().isoformat()) if river_of else None
+        if r and r['level'] >= thr:
+            when = 'desde hoy' if r['first'] == local.date().isoformat() else (
+                f"desde el {DIAS[datetime.fromisoformat(r['first']).weekday()]} {r['first'][8:10]}/{r['first'][5:7]}" if r['first'] else 'en los próximos días')
+            return {'icon': '🌊', 'title': f"Río cerca de {place}: {RIVER_NAMES[min(4, r['level'])]}",
+                    'detail': f"El caudal pronosticado supera la creciente que se da cada {'20' if r['level'] >= 4 else '5' if r['level'] == 3 else '2'} años, {when} "
+                              f"(pico ~{fmt(r['peak'])} m³/s; normal ~{fmt(r['median'])} m³/s). Si tu finca está en tierra baja junto al cauce, "
+                              f"considera mover el ganado a potreros altos. Revisa el análisis del lugar.",
+                    'mm': 1000 + r['level']}
+        return None
     if k == 'dry_spell_days':
         n = 0
         for v in mm[i:]:
@@ -155,12 +242,12 @@ def email_html(name: str, items: list[dict], site: str) -> str:
           <tr><td style="padding:12px 14px;border:1px solid #e3e8ef;border-radius:10px;background:#f8fafd;">
             <div style="font-size:16px;font-weight:700;color:#0b1424;line-height:1.35;">{it['icon']} {e(it['title'])}</div>
             <div style="font-size:13px;color:#5f6f86;line-height:1.5;margin-top:4px;">{e(it['detail'])}</div>
-            <a href="{e(it['link'])}" style="display:inline-block;margin-top:8px;font-size:13px;color:#338ced;text-decoration:none;font-weight:600;">Ver pronóstico hora a hora →</a>
+            <a href="{e(it['link'])}" style="display:inline-block;margin-top:8px;font-size:13px;color:#338ced;text-decoration:none;font-weight:600;">{'Ver análisis del lugar →' if it['icon'] in ('🌊', '🐄') else 'Ver pronóstico hora a hora →'}</a>
           </td></tr><tr><td style="height:10px;"></td></tr>''' for it in items)
     hello = f'Hola {e(name)},' if name else 'Hola,'
     pre = e(items[0]['title'])
     return f'''<!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>Alerta de lluvia</title></head>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>Alerta Deepr Forecast</title></head>
 <body style="margin:0;padding:0;background:#eef2f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c2636;">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;">{pre}</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7;padding:32px 12px;">
@@ -173,10 +260,10 @@ def email_html(name: str, items: list[dict], site: str) -> str:
           </tr></table>
         </td></tr>
         <tr><td style="padding:28px 28px 6px;">
-          <p style="margin:0 0 6px;font-size:12px;letter-spacing:1.5px;color:#338ced;font-weight:700;">ALERTA DE LLUVIA</p>
+          <p style="margin:0 0 6px;font-size:12px;letter-spacing:1.5px;color:#338ced;font-weight:700;">{'ALERTA DE RÍO' if any(i['icon'] == '🌊' for i in items) else 'ALERTA DEL TIEMPO'}</p>
           <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#33415a;">{hello} esto es lo que viene para tus lugares:</p>
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0">{rows}</table>
-          <p style="margin:12px 0 24px;font-size:12px;line-height:1.5;color:#7a879a;">Pronóstico con 8 modelos globales e IA. Es una estimación: revisa el panel antes de tomar decisiones importantes.</p>
+          <p style="margin:12px 0 24px;font-size:12px;line-height:1.5;color:#7a879a;">Pronóstico con 8 modelos globales e IA; ríos con GloFAS (Copernicus). Es una estimación: revisa el panel antes de tomar decisiones importantes.</p>
         </td></tr>
         <tr><td style="padding:18px 28px;background:#f6f8fb;border-top:1px solid #e3e8ef;font-size:11.5px;line-height:1.6;color:#7a879a;">
           Recibes este correo porque activaste alertas en Deepr Forecast. Puedes cambiarlas o apagarlas en
@@ -225,13 +312,24 @@ def main() -> int:
     pts = sorted({(round(t['lat'], 3), round(t['lng'], 3)) for t in targets})
     fcs = forecasts(pts)
     now = datetime.now(timezone.utc)
+    rivers: dict = {}
+
+    def river_of(lat, lng, today):  # una consulta por lugar y por ejecución
+        key = (round(lat, 2), round(lng, 2))
+        if key not in rivers:
+            try:
+                rivers[key] = river(lat, lng, today)
+            except Exception as e:
+                print(f'Río no disponible en {key}: {e}', file=sys.stderr)
+                rivers[key] = None
+        return rivers[key]
 
     by_user: dict[str, dict] = defaultdict(lambda: {'items': [], 'ids': []})
     for t in targets:
         fc = fcs.get((round(t['lat'], 3), round(t['lng'], 3)))
         if not fc:
             continue
-        msg = evaluate(t, fc, now)
+        msg = evaluate(t, fc, now, river_of)
         if not msg:
             continue
         msg['link'] = f"{site}/#{t['lat']:.4f},{t['lng']:.4f},{urllib.parse.quote(t['place_name'])}"

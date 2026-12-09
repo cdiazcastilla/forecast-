@@ -123,20 +123,36 @@ export function fetchReanalysis(lat, lng, start, end) {
 export async function fetchClimate(lat, lng) {
   const r = await getJSON(`${OM_ARCHIVE}?${qs({
     latitude: lat.toFixed(4), longitude: lng.toFixed(4), timezone: TZ,
-    daily: ['temperature_2m_mean', 'precipitation_sum'], start_date: '2015-01-01', end_date: '2024-12-31',
+    daily: ['temperature_2m_mean', 'temperature_2m_min', 'temperature_2m_max', 'precipitation_sum'], start_date: '2015-01-01', end_date: '2024-12-31',
   })}`, { ttl: 24 * 3600e3 });
   const D = r.daily;
   const mSum = new Array(12).fill(0), mYears = Array.from({ length: 12 }, () => new Set());
+  const mTx = new Array(12).fill(0), mTxN = new Array(12).fill(0);
+  const yRain = new Map(), yMin = new Map();
   let tSum = 0, tN = 0;
   D.time.forEach((t, i) => {
-    const m = +t.slice(5, 7) - 1;
-    if (D.precipitation_sum[i] !== null) { mSum[m] += D.precipitation_sum[i]; mYears[m].add(t.slice(0, 4)); }
+    const m = +t.slice(5, 7) - 1, y = t.slice(0, 4);
+    const p = D.precipitation_sum[i];
+    if (p !== null) { mSum[m] += p; mYears[m].add(y); yRain.set(y, (yRain.get(y) || 0) + p); }
     if (D.temperature_2m_mean[i] !== null) { tSum += D.temperature_2m_mean[i]; tN++; }
+    const tx = D.temperature_2m_max?.[i], tn = D.temperature_2m_min?.[i];
+    if (tx != null) { mTx[m] += tx; mTxN[m]++; }
+    if (tn != null) yMin.set(y, Math.min(yMin.get(y) ?? 99, tn));
   });
   const monthly = mSum.map((s, m) => s / Math.max(1, mYears[m].size));
+  const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  const years = [...yRain.values()];
+  const yrMean = years.length ? avg(years) : 0;
+  const mins = [...yMin.values()].filter((v) => v < 99);
   return {
     elevation: r.elevation, temp: tSum / Math.max(1, tN), monthly,
     rain: monthly.reduce((a, b) => a + b, 0), dryMonths: monthly.filter((v) => v < 60).length,
+    // mínima de un invierno típico (media de las mínimas anuales) y máxima media del mes más caliente
+    tminAbs: mins.length ? avg(mins) : null,
+    tmaxHot: mTxN.some((n) => n) ? Math.max(...mTx.map((s, m) => (mTxN[m] ? s / mTxN[m] : -99))) : null,
+    // variabilidad de la lluvia entre años (coeficiente de variación)
+    rainCV: years.length >= 5 && yrMean > 0 ? Math.sqrt(avg(years.map((v) => (v - yrMean) ** 2))) / yrMean : null,
+    yearlyRain: [...yRain.entries()].map(([y, v]) => ({ y, v })),
   };
 }
 

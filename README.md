@@ -9,11 +9,16 @@ Plataforma web con un **globo 3D interactivo** que muestra el estado del tiempo 
 - **Globo 3D** (Three.js / globe.gl): Tierra con relieve, ciudades de todo el mundo, frontera del país del lugar elegido y columnas 3D de lluvia pronosticada en una región de ~900 × 900 km alrededor del lugar (≈225 puntos), con línea de tiempo animada de 72 h. Al acercarse, imágenes satelitales en alta definición.
 - **Capas en vivo**: imagen infrarroja del satélite **GOES-East** (NASA GIBS) con los topes nubosos, y **lluvia observada por satélite NASA GPM IMERG** (cada 30 min, ~10 km, últimas 24 h animadas). Los colores de la imagen se convierten de vuelta a mm/h con la paleta oficial de NASA, así que se ven los valores en el mapa y en tu ubicación.
 - **Clic en cualquier punto del planeta** (se nombra con geocodificación inversa) o búsqueda de cualquier ciudad o pueblo del mundo. Todas las horas se muestran en la **hora local del lugar** (zona horaria detectada por Open-Meteo). El lugar inicial es la ciudad de referencia de la zona horaria del usuario.
-- **¿Qué sembrar aquí?**: ranking de 28 cultivos tropicales y de clima templado (café, cacao, aguacate Hass, papa, arroz, trigo, vid, olivo, soya…) según la altitud (en el trópico), la temperatura, la temperatura y la lluvia histórica del punto (ERA5-Land 2015–2024), con los mejores meses para sembrar (inicio de cada temporada de lluvias). Orientativo: no incluye suelos ni mercado.
+- **¿Qué sembrar aquí?**: ranking de 27 cultivos tropicales y de clima templado (café, cacao, aguacate Hass, papa, arroz, trigo, vid, olivo, soya…) con un puntaje de aptitud realista (nunca 100 %; *muy apto*, *apto*, *marginal*, *no apto*) que combina clima (temperatura, lluvia, meses secos, altitud en el trópico, heladas, calor extremo y variabilidad de la lluvia entre años, ERA5-Land 2015–2024) con el **suelo** (pH, drenaje) y el **terreno** (pendiente, riesgo de inundación). Muestra el factor que más limita cada cultivo y los mejores meses para sembrar. No incluye mercado.
+- **Análisis del lugar** (suelo, subsuelo y atmósfera): tarjeta en el panel y ventana completa con preguntas directas (*¿qué puedo sembrar?*, *tengo ganado: ¿cómo están mis tierras?*, *¿se puede desbordar el río?*, *¿hay agua en el subsuelo?*, *¿es tierra alta o baja?*):
+  - **Ríos e inundación**: caudal del río más cercano (GloFAS de Copernicus, ~5 km): historia desde 1984, crecientes de 2, 5 y 20 años (Gumbel), pronóstico de 30 días con 50 escenarios y riesgo de desbordamiento para el predio según su relieve y la lluvia de las próximas 72 h.
+  - **Terreno**: 97 puntos de elevación (Copernicus GLO-90) alrededor del lugar → pendiente, orientación, posición (cima, ladera, valle, vega inundable), altura sobre el punto más bajo cercano y la **zona alta más cercana** como refugio.
+  - **Suelo y subsuelo**: textura, pH, materia orgánica, drenaje y agua útil hasta 1 m (ISRIC SoilGrids 2.0, 250 m) y tipo de suelo WRB; humedad actual por capas y balance lluvia − evapotranspiración de 16 días; humedad del subsuelo profundo (1–2,5 m, ERA5-Land) comparada con los mismos días de 8 años anteriores, como indicador de recarga del agua subterránea (los satélites GRACE de la NASA miden el agua subterránea pero con ~300 km de resolución, demasiado gruesa para una finca).
+  - **Ganadería**: trashumancia (si el predio se inunda, a qué zona alta o a cuál de tus otras fincas guardadas mover el ganado), estrés por calor del ganado (índice THI) 7 días, estado del pasto y 17 pastos y forrajes recomendados (braquiarias, kikuyo, pará, raigrás, leucaena, botón de oro…).
 - **Tendencia próximos 3 meses**: para cada uno de los próximos 3 meses, lluvia esperada por el modelo estacional NOAA CFSv2 (vía Open-Meteo Seasonal) frente a la lluvia normal del lugar (ERA5 2015–2024): *más lluvioso*, *normal* o *más seco* (umbral ±20 %), con cuántos escenarios coinciden. Incluye el estado actual de **El Niño / La Niña** (anomalía Niño 3.4 de NOAA CPC, actualizada cada hora por el backend en `data/enso.json`) con su efecto típico en la región del lugar. Es una tendencia, no un pronóstico diario.
 - **Cuentas y "Mis lugares"**: cada usuario guarda sus fincas y lugares (☆ junto al nombre del lugar) y los ve en cualquier dispositivo. Ingreso con correo y contraseña (confirmación y recuperación por correo de Deepr Labs) o con Google, vía **Supabase**. Los datos de cada usuario están aislados con Row Level Security. Sin cuenta, los lugares se guardan en el navegador y se suben al iniciar sesión. Configuración en [`supabase/README.md`](supabase/README.md).
 - **Perfil**: cambiar el nombre, ver, renombrar y quitar los lugares guardados, cambiar la contraseña y borrar la cuenta (con todos sus datos).
-- **Alertas por correo**: en cada lugar guardado, el usuario activa avisos como *lluvia de mañana ≥ 20 mm*, *probabilidad ≥ 80 %* o *≥ 5 días seguidos sin lluvia*. Cada hora, `backend/send_alerts.py` (dentro de `deploy.yml`) revisa el pronóstico de Open-Meteo y, entre las 17:00 y las 22:00 hora local del lugar, envía un correo de Deepr Labs vía **Resend** (máx. uno al día por usuario): *«Mañana caerán ~25 mm en La Esperanza»*.
+- **Alertas por correo**: en cada lugar guardado, el usuario activa avisos como *lluvia de mañana ≥ 20 mm*, *probabilidad ≥ 80 %*, *≥ 5 días seguidos sin lluvia*, *río cercano con desbordamiento posible/probable/extremo* (GloFAS, próximos 10 días) o *calor para el ganado THI ≥ 79* (mañana). Cada hora, `backend/send_alerts.py` (dentro de `deploy.yml`) revisa el pronóstico de Open-Meteo y, entre las 17:00 y las 22:00 hora local del lugar, envía un correo de Deepr Labs vía **Resend** (máx. uno al día por usuario): *«Mañana caerán ~25 mm en La Esperanza»*.
 - **Página de ingreso** (`login.html`): Tierra 3D propia en three.js con el terminador día/noche real de la hora actual, luces nocturnas (NASA Black Marble), nubes procedurales animadas, atmósfera, satélites en órbita (GPM, GOES-16), lluvia en vivo en 18 ciudades del mundo y una animación de inmersión al ingresar. El planeta gira hacia la región del usuario según su zona horaria.
 - **Dashboard**: condiciones actuales, anillo de probabilidad de lluvia en 24 h, próxima ventana de lluvia con rango de mm, totales hoy/mañana/7 días, lista de "¿cuándo lloverá?", gráficas de 72 h (probabilidad + mm con banda de incertidumbre), 16 días, comparación de modelos, temperatura/humedad y tabla de datos.
 
@@ -43,6 +48,10 @@ Si algún servicio no responde, la app degrada con elegancia (por ejemplo, a con
 | [NOAA CPC](https://www.cpc.ncep.noaa.gov) ONI y Niño 3.4 semanal | estado de El Niño / La Niña |
 | [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) — GOES-East ABI banda 13 | nubes en tiempo casi real |
 | [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) — GPM IMERG Early Run | lluvia observada por satélite (mm/h) |
+| [Open-Meteo Flood API](https://open-meteo.com/en/docs/flood-api) — GloFAS (Copernicus) | caudal de ríos: historia desde 1984 y pronóstico de 30 días |
+| [Open-Meteo Elevation](https://open-meteo.com/en/docs/elevation-api) — Copernicus GLO-90 | relieve, pendiente, tierras altas y bajas |
+| [ISRIC SoilGrids 2.0](https://soilgrids.org) | textura, pH, materia orgánica y tipo de suelo (250 m) |
+| [BigDataCloud](https://www.bigdatacloud.com) | nombre del lugar al hacer clic en el globo |
 
 ## Backend (GitHub Actions + NASA Earthdata)
 
@@ -86,9 +95,15 @@ src/
   style.css          estilos (glassmorphism oscuro)
   data/api.js        acceso a Open-Meteo y GIBS (GOES)
   data/imerg.js      capa satelital NASA GPM IMERG desde GIBS (decodificación a mm/h)
+  data/crops.js      aptitud de cultivos (clima + suelo + terreno)
+  data/terrain.js    relieve: pendiente, posición, exposición a inundación, zona alta cercana
+  data/rivers.js     ríos: crecientes de retorno y pronóstico de desbordamiento (GloFAS)
+  data/soil.js       suelo (SoilGrids), humedad por capas y subsuelo profundo
+  data/livestock.js  pastos, estrés por calor (THI) y trashumancia
+  ui/analysis.js     tarjeta y ventana de análisis del lugar
 backend/
   imerg_ingest.py    ingesta horaria de IMERG (GitHub Actions + NASA Earthdata)
-  send_alerts.py     alertas de lluvia por correo (Supabase + Open-Meteo + Resend)
+  send_alerts.py     alertas por correo: lluvia, sequía, ríos y calor (Supabase + Open-Meteo + Resend)
   ui/colors.js       rampa de color de lluvia
   data/cities.js     ciudades de referencia del mundo (etiquetas, búsqueda, lugar inicial)
   ai/gbm.js          Gradient Boosting desde cero

@@ -8,6 +8,8 @@ import { AUTH_ENABLED, GOOGLE_ENABLED, initAuth, onAuthChange, currentUser, sign
 import { rankCrops, plantingMonths, climateZone, MESES } from './data/crops.js';
 import { latestFrame, frameAt, valueAt, cellMean } from './data/imerg.js';
 import { intensityLabel } from './ai/model.js';
+import { getSite, renderSiteCard, createAnalysis } from './ui/analysis.js';
+import { FARM_RISK } from './data/rivers.js';
 
 const $ = (id) => document.getElementById(id);
 const state = { loc: null, overview: null, result: null, tab: 'hourly', grid: null, gridTimes: [], t: 0, layer: 'forecast', imerg: null, imergFrame: null, imergErr: false, reqId: 0, slider: { forecast: 0, observed: 24 } };
@@ -120,6 +122,7 @@ async function selectLocation(loc, { fly = true } = {}) {
   if (id !== state.reqId) return;
   if (ov) { setTzOffset(ov.utc_offset_seconds); state.tzAbbr = ov.timezone_abbreviation || ''; }
   tickClock();
+  startSite(loc, ov, id);
   loadAgro(loc, id);
   worker.postMessage({ id, lat: loc.lat, lng: loc.lng, dataBase: DATA_BASE, tzOffset: getTzOffset() });
   if (!ov) {
@@ -160,6 +163,35 @@ function resetAI() {
   $('chart').innerHTML = '<div class="skeleton" style="height:100%"></div>';
 }
 
+// ---------- terreno, suelo, subsuelo y ríos ----------
+const analysis = createAnalysis({ listPlaces, onGo: (p) => pickPoint(p) });
+function rain72Of(ov) {
+  const H = ov?.hourly; if (!H) return null;
+  const now = ov.current?.time?.slice(0, 13) || '';
+  let s = 0, n = 0;
+  H.time.forEach((t, i) => { if (t.slice(0, 13) >= now && n < 72) { s += H.precipitation?.[i] || 0; n++; } });
+  return n ? s : null;
+}
+function startSite(loc, ov, id) {
+  state.siteVals = null;
+  const site = state.site = getSite(loc, rain72Of(ov));
+  $('site-badge').textContent = 'analizando…'; $('site-badge').className = 'badge';
+  renderSiteCard($('site-body'), site, { onOpen: openAnalysis });
+  site.river.then((r) => { if (id === state.reqId) { $('site-badge').textContent = `inundación: ${FARM_RISK[r.farmRisk].name.toLowerCase()}`; $('site-badge').className = `badge ${['ok', 'ok', 'warn', 'bad', 'bad'][r.farmRisk]}`; } })
+    .catch(() => { if (id === state.reqId) $('site-badge').textContent = 'listo'; });
+  // en cuanto haya relieve y suelo, el ranking de cultivos los incluye
+  Promise.allSettled([site.terrain, site.soil]).then(([t, s]) => {
+    if (id !== state.reqId) return;
+    state.siteVals = { terrain: t.status === 'fulfilled' ? t.value : null, soil: s.status === 'fulfilled' && !s.value.none ? s.value : null };
+    if (state.climate) renderAgro(state.climate);
+  });
+}
+$('agro-more').onclick = () => openAnalysis('cultivos');
+function openAnalysis(tab = 'resumen') {
+  if (!state.loc || !state.site) return;
+  analysis.open({ loc: state.loc, site: state.site, climate: state.climate, hourly: state.overview?.hourly, todayKey: todayKey() }, tab);
+}
+
 // ---------- ¿Qué sembrar aquí? ----------
 async function loadAgro(loc, id) {
   $('agro-badge').textContent = 'analizando…'; $('agro-badge').className = 'badge';
@@ -169,6 +201,7 @@ async function loadAgro(loc, id) {
   try {
     const c = await fetchClimate(loc.lat, loc.lng);
     if (id !== state.reqId) return;
+    state.climate = c;
     renderAgro(c);
     loadSeasonal(loc, id, c);
   } catch {
@@ -240,16 +273,19 @@ function renderAgro(c) {
       <span class="am-bar"><i style="height:${Math.max(3, (v / max) * 100)}%"></i></span>
       <span class="am-m">${plant.includes(m) ? '▲' : ''}${MESES[m][0]}</span>
     </div>`).join('');
-  const ranked = rankCrops({ lat: state.loc.lat, alt, temp: c.temp, rain: c.rain, dryMonths: c.dryMonths });
+  const sv = state.siteVals || {};
+  const ranked = rankCrops({ lat: state.loc.lat, alt: sv.terrain?.elev ?? alt, temp: c.temp, rain: c.rain, dryMonths: c.dryMonths, tminAbs: c.tminAbs, tmaxHot: c.tmaxHot, rainCV: c.rainCV }, sv);
   const good = ranked.filter((x) => x.score >= 45).slice(0, 7);
   const list = good.length ? good : ranked.slice(0, 3);
-  $('agro-badge').textContent = `${ranked.filter((x) => x.score >= 70).length} muy aptos`;
+  const nTop = ranked.filter((x) => x.score >= 75).length;
+  $('agro-badge').textContent = nTop ? `${nTop} muy aptos` : `${ranked.filter((x) => x.score >= 55).length} aptos`;
   $('agro-badge').className = 'badge ok';
+  $('agro-note').textContent = `Aptitud 0–95 % según clima de 10 años (ERA5-Land), heladas, calor y regularidad de la lluvia${sv.terrain ? ', pendiente e inundación' : ''}${sv.soil ? ', pH y drenaje del suelo (SoilGrids)' : ''}. No considera plagas, manejo ni mercado: confírmalo con un agrónomo.`;
   $('agro-list').innerHTML = list.map((x) => {
-    const lv = x.score >= 75 ? 'alta' : x.score >= 55 ? 'media' : 'baja';
+    const lv = x.level.key === 'nula' ? 'baja' : x.level.key;
     return `<div class="crop" data-lv="${lv}">
       <span class="crop-e">${x.emoji}</span>
-      <div class="crop-b"><div class="crop-t"><b>${x.name}</b><span>${x.score}% · aptitud ${lv}</span></div>
+      <div class="crop-b"><div class="crop-t"><b>${x.name}</b><span>${x.score}% · ${x.level.label}</span></div>
         <span class="crop-track"><i style="width:${x.score}%"></i></span>
         <small>${x.notes.join(' · ')}</small></div>
     </div>`;
@@ -738,8 +774,11 @@ async function renderProfilePlaces() {
     const on = mine.some((a) => a.enabled);
     const rows = Object.entries(ALERT_KINDS).map(([k, d]) => {
       const a = mine.find((x) => x.kind === k);
-      return `<label><input type="checkbox" data-k="${k}" ${a?.enabled ? 'checked' : ''} /> ${d.label}
-        <input type="number" data-t="${k}" min="${d.min}" max="${d.max}" step="1" value="${a ? +a.threshold : d.def}" /><span class="u">${d.unit}</span></label>`;
+      const val = a ? +a.threshold : d.def;
+      const inp = d.options
+        ? `<select data-t="${k}">${d.options.map(([v, t]) => `<option value="${v}"${v === val ? ' selected' : ''}>${t}</option>`).join('')}</select>`
+        : `<input type="number" data-t="${k}" min="${d.min}" max="${d.max}" step="1" value="${val}" /><span class="u">${d.unit}</span>`;
+      return `<label><input type="checkbox" data-k="${k}" ${a?.enabled ? 'checked' : ''} /> ${d.label} ${inp}</label>`;
     }).join('');
     const last = mine.map((a) => a.last_sent_at).filter(Boolean).sort().pop();
     return `<div class="pf-pl" data-id="${esc(p.id)}">
