@@ -1,7 +1,7 @@
 # Supabase · cuentas de usuario y datos por usuario
 
 Cada usuario tiene su propio "universo": sus lugares guardados (fincas, lotes,
-municipios), su perfil y, más adelante, sus alertas. Nadie puede ver ni tocar los
+municipios), su perfil y sus alertas por correo. Nadie puede ver ni tocar los
 datos de otro: lo garantiza Postgres con **Row Level Security (RLS)**, no el frontend.
 
 ## Modelo de datos
@@ -47,6 +47,14 @@ guarda los lugares en el navegador y los sube a la cuenta al iniciar sesión.
 6. **Conectar la web**: la Project URL y la clave *publishable* (`sb_publishable_...`) van en
    `.env.production` (son públicas). La clave secreta (`sb_secret_...`) **nunca** va en el repo ni en la web;
    sólo en GitHub → Settings → Secrets, para el backend de alertas.
+
+7. **Alertas por correo y borrar cuenta**: SQL Editor → pegar `migrations/20261210000000_alerts_profile.sql` → Run.
+   Crea `alert_targets()` (sólo la puede usar la clave secreta) y `delete_my_account()` (cada usuario borra la suya).
+8. **Secretos del backend de alertas** (GitHub → Settings → Secrets and variables → Actions → New repository secret):
+   - `SUPABASE_SERVICE_KEY`: Supabase → Project Settings → API Keys → *Secret keys* → crear una nueva (`sb_secret_...`).
+   - `RESEND_API_KEY`: Resend → API Keys → crear una con *Sending access* (puede ser distinta a la del SMTP).
+   Nunca en el chat ni en el repo. Para probar sin enviar: Actions → *Alertas de lluvia por correo* → Run workflow
+   (con *Prueba* marcada sólo muestra lo que enviaría).
 
 ## Desarrollo local
 

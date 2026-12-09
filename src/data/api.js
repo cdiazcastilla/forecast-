@@ -1,7 +1,8 @@
 // Acceso a datos en tiempo real: Open-Meteo (modelos NWP globales, ensambles, reanálisis ERA5),
 // y NASA GIBS (satélite GOES-East). La lluvia observada por satélite (GPM IMERG) está en imerg.js.
 
-const TZ = 'America/Bogota';
+// Cada consulta usa la zona horaria del propio lugar (Open-Meteo la detecta con timezone=auto).
+const TZ = 'auto';
 const OM = 'https://api.open-meteo.com/v1/forecast';
 const OM_HIST = 'https://historical-forecast-api.open-meteo.com/v1/forecast';
 const OM_ARCHIVE = 'https://archive-api.open-meteo.com/v1/archive';
@@ -51,10 +52,17 @@ async function getJSON(url, { ttl = 10 * 60 * 1000, signal } = {}) {
 const qs = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null)
   .map(([k, v]) => `${k}=${encodeURIComponent(Array.isArray(v) ? v.join(',') : v)}`).join('&');
 
-export const isoDate = (d) => {
-  const z = new Date(d.getTime() - 5 * 3600e3); // fecha local Colombia (UTC-5, sin DST)
-  return z.toISOString().slice(0, 10);
-};
+// Desfase UTC (segundos) del lugar seleccionado. Se fija con setTzOffset() al conocer el lugar;
+// mientras tanto se estima por la longitud.
+let TZ_OFFSET = -5 * 3600;
+export const setTzOffset = (sec) => { if (Number.isFinite(sec)) TZ_OFFSET = sec; };
+export const getTzOffset = () => TZ_OFFSET;
+export const guessTzOffset = (lng) => Math.round(lng / 15) * 3600;
+/** Fecha «desplazada»: sus campos UTC (getUTCHours, toISOString…) dan la hora local del lugar. */
+export const localNow = (d = new Date()) => new Date(d.getTime() + TZ_OFFSET * 1000);
+/** Clave local AAAA-MM-DDTHH:MM de un instante (mismo formato que Open-Meteo). */
+export const localKey = (d) => localNow(d).toISOString().slice(0, 16);
+export const isoDate = (d) => localNow(d).toISOString().slice(0, 10);
 
 /** Condiciones actuales + pronóstico horario y diario (best match) para la UI. */
 export function fetchOverview(lat, lng) {
@@ -164,12 +172,12 @@ export async function fetchEnsemble(lat, lng) {
   throw lastErr;
 }
 
-/** Campo nacional: múltiples coordenadas en una sola petición (troceado). */
+/** Campo regional: múltiples coordenadas en una sola petición (troceado). Horas en UTC. */
 export async function fetchGrid(points, { hours = 72 } = {}) {
   const chunks = [];
   for (let i = 0; i < points.length; i += 90) chunks.push(points.slice(i, i + 90));
   const results = await Promise.all(chunks.map((c) => getJSON(`${OM}?${qs({
-    latitude: c.map((p) => p.lat.toFixed(2)), longitude: c.map((p) => p.lng.toFixed(2)), timezone: TZ,
+    latitude: c.map((p) => p.lat.toFixed(2)), longitude: c.map((p) => p.lng.toFixed(2)), timezone: 'GMT',
     hourly: ['precipitation', 'precipitation_probability'], forecast_hours: hours, past_hours: 0,
   })}`, { ttl: 15 * 60 * 1000 }).then((r) => (Array.isArray(r) ? r : [r]))));
   return results.flat();
@@ -177,8 +185,22 @@ export async function fetchGrid(points, { hours = 72 } = {}) {
 
 export async function geocode(name) {
   if (!name || name.length < 2) return [];
-  const r = await getJSON(`${OM_GEO}?${qs({ name, count: 8, language: 'es', countryCode: 'CO', format: 'json' })}`);
-  return (r.results || []).map((x) => ({ name: x.name, dep: x.admin1 || '', lat: x.latitude, lng: x.longitude, elev: x.elevation }));
+  const r = await getJSON(`${OM_GEO}?${qs({ name, count: 10, language: 'es', format: 'json' })}`);
+  return (r.results || []).map((x) => ({
+    name: x.name, dep: [x.admin1, x.country].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', '),
+    country: x.country || '', lat: x.latitude, lng: x.longitude, elev: x.elevation,
+  }));
+}
+
+/** Nombre de un punto tocado en el mapa (BigDataCloud, sin clave). Devuelve null si no hay datos. */
+export async function reverseGeocode(lat, lng) {
+  try {
+    const r = await getJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?${qs({ latitude: lat.toFixed(4), longitude: lng.toFixed(4), localityLanguage: 'es' })}`, { ttl: 24 * 3600e3 });
+    const name = r.city || r.locality || '';
+    const parts = [r.principalSubdivision, r.countryName].filter((v) => v && v !== name);
+    if (!name && !parts.length) return null;
+    return { name: name || parts.shift(), dep: parts.join(', '), country: r.countryName || '' };
+  } catch { return null; }
 }
 
 /** Imagen infrarroja GOES-East (topes nubosos) desde NASA GIBS, proyección equirectangular global. */

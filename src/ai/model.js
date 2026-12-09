@@ -11,7 +11,7 @@
 // 5. Fusiona la probabilidad con la fracción de miembros de ensamble (ECMWF-ENS, GEFS, ICON-EPS).
 
 import { GBM } from './gbm.js';
-import { fetchHistoricalForecasts, fetchReanalysis, fetchMultiModelForecast, fetchEnsemble, isoDate, MODEL_LABELS } from '../data/api.js';
+import { fetchHistoricalForecasts, fetchReanalysis, fetchMultiModelForecast, fetchEnsemble, isoDate, localKey, MODEL_LABELS } from '../data/api.js';
 
 const RAIN = 0.1; // umbral de hora lluviosa (mm)
 const logit = (p) => Math.log(p / (1 - p));
@@ -135,8 +135,8 @@ async function loadImergTruth(dataBase, lat, lng) {
     let first = null, last = null;
     for (let k = v.length - keep; k < v.length; k++) {
       if (v[k] === meta.missing) continue;
-      // hora que TERMINA en t (UTC) == convención de Open-Meteo; se pasa a hora local de Colombia (UTC-5)
-      const key = new Date(t0 + k * 3600e3 - 5 * 3600e3).toISOString().slice(0, 13) + ':00';
+      // hora que TERMINA en t (UTC) == convención de Open-Meteo; se pasa a la hora local del lugar
+      const key = localKey(new Date(t0 + k * 3600e3)).slice(0, 13) + ':00';
       truth.set(key, v[k] / 10);
       first = first || key; last = key;
     }
@@ -283,7 +283,7 @@ export async function predict(lat, lng, model, onProgress = () => {}) {
   }
   const ensIdx = new Map(ensTimes.map((t, i) => [t, i]));
 
-  const nowKey = isoDate(new Date()) + 'T' + String(new Date(Date.now() - 5 * 3600e3).getUTCHours()).padStart(2, '0') + ':00';
+  const nowKey = localKey(new Date()).slice(0, 13) + ':00';
   const out = [];
   series.time.forEach((t, i) => {
     if (t < nowKey) return;

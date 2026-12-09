@@ -143,7 +143,7 @@ export function valueAt(frame, lat, lng, radius = 1) {
   return m;
 }
 
-/** Media de mm/h en una celda (para las columnas del mapa nacional). */
+/** Media de mm/h en una celda (para las columnas del mapa regional). */
 export function cellMean(frame, lat, lng, halfDeg) {
   if (!frame?.decoded) return null;
   const r = Math.max(1, Math.round((halfDeg / 180) * H));

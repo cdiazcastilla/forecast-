@@ -1,17 +1,19 @@
-# Deepr Forecast — Predicción de lluvia con IA para Colombia
+# Deepr Forecast — Predicción de lluvia con IA para todo el planeta
 
 Un producto de **Deepr Labs** · https://forecast.deeprvoice.com
 
-Plataforma web con un **globo 3D interactivo** que muestra el estado del tiempo y la predicción de lluvia en Colombia: **cuándo** va a llover, con **qué probabilidad** y **cuántos milímetros** caerían si llueve. Todo con datos en tiempo real.
+Plataforma web con un **globo 3D interactivo** que muestra el estado del tiempo y la predicción de lluvia en cualquier lugar del planeta: **cuándo** va a llover, con **qué probabilidad** y **cuántos milímetros** caerían si llueve. Todo con datos en tiempo real.
 
 ## Qué incluye
 
-- **Globo 3D** (Three.js / globe.gl): Tierra con relieve, frontera de Colombia, ciudades, columnas 3D de lluvia pronosticada sobre todo el país (≈330 puntos) con línea de tiempo animada de 72 h.
+- **Globo 3D** (Three.js / globe.gl): Tierra con relieve, ciudades de todo el mundo, frontera del país del lugar elegido y columnas 3D de lluvia pronosticada en una región de ~900 × 900 km alrededor del lugar (≈225 puntos), con línea de tiempo animada de 72 h. Al acercarse, imágenes satelitales en alta definición.
 - **Capas en vivo**: imagen infrarroja del satélite **GOES-East** (NASA GIBS) con los topes nubosos, y **lluvia observada por satélite NASA GPM IMERG** (cada 30 min, ~10 km, últimas 24 h animadas). Los colores de la imagen se convierten de vuelta a mm/h con la paleta oficial de NASA, así que se ven los valores en el mapa y en tu ubicación.
-- **Clic en cualquier punto de Colombia** o búsqueda de cualquier municipio (geocodificación) para obtener su predicción.
-- **¿Qué sembrar aquí?**: ranking de 20 cultivos colombianos (café, cacao, aguacate Hass, papa, plátano, arroz…) según la altitud, la temperatura y la lluvia histórica del punto (ERA5-Land 2015–2024), con los mejores meses para sembrar (inicio de cada temporada de lluvias). Orientativo: no incluye suelos ni mercado.
-- **Tendencia próximos 3 meses**: para cada uno de los próximos 3 meses, lluvia esperada por el modelo estacional NOAA CFSv2 (vía Open-Meteo Seasonal) frente a la lluvia normal del lugar (ERA5 2015–2024): *más lluvioso*, *normal* o *más seco* (umbral ±20 %), con cuántos escenarios coinciden. Incluye el estado actual de **El Niño / La Niña** (anomalía Niño 3.4 de NOAA CPC, actualizada cada hora por el backend en `data/enso.json`). Es una tendencia, no un pronóstico diario.
+- **Clic en cualquier punto del planeta** (se nombra con geocodificación inversa) o búsqueda de cualquier ciudad o pueblo del mundo. Todas las horas se muestran en la **hora local del lugar** (zona horaria detectada por Open-Meteo). El lugar inicial es la ciudad de referencia de la zona horaria del usuario.
+- **¿Qué sembrar aquí?**: ranking de 28 cultivos tropicales y de clima templado (café, cacao, aguacate Hass, papa, arroz, trigo, vid, olivo, soya…) según la altitud (en el trópico), la temperatura, la temperatura y la lluvia histórica del punto (ERA5-Land 2015–2024), con los mejores meses para sembrar (inicio de cada temporada de lluvias). Orientativo: no incluye suelos ni mercado.
+- **Tendencia próximos 3 meses**: para cada uno de los próximos 3 meses, lluvia esperada por el modelo estacional NOAA CFSv2 (vía Open-Meteo Seasonal) frente a la lluvia normal del lugar (ERA5 2015–2024): *más lluvioso*, *normal* o *más seco* (umbral ±20 %), con cuántos escenarios coinciden. Incluye el estado actual de **El Niño / La Niña** (anomalía Niño 3.4 de NOAA CPC, actualizada cada hora por el backend en `data/enso.json`) con su efecto típico en la región del lugar. Es una tendencia, no un pronóstico diario.
 - **Cuentas y "Mis lugares"**: cada usuario guarda sus fincas y lugares (☆ junto al nombre del lugar) y los ve en cualquier dispositivo. Ingreso con correo y contraseña (confirmación y recuperación por correo de Deepr Labs) o con Google, vía **Supabase**. Los datos de cada usuario están aislados con Row Level Security. Sin cuenta, los lugares se guardan en el navegador y se suben al iniciar sesión. Configuración en [`supabase/README.md`](supabase/README.md).
+- **Perfil**: cambiar el nombre, ver, renombrar y quitar los lugares guardados, cambiar la contraseña y borrar la cuenta (con todos sus datos).
+- **Alertas por correo**: en cada lugar guardado, el usuario activa avisos como *lluvia de mañana ≥ 20 mm*, *probabilidad ≥ 80 %* o *≥ 5 días seguidos sin lluvia*. Cada hora, `backend/send_alerts.py` (dentro de `deploy.yml`) revisa el pronóstico de Open-Meteo y, entre las 17:00 y las 22:00 hora local del lugar, envía un correo de Deepr Labs vía **Resend** (máx. uno al día por usuario): *«Mañana caerán ~25 mm en La Esperanza»*.
 - **Página de ingreso** (`login.html`): Tierra 3D propia en three.js con el terminador día/noche real de la hora actual, luces nocturnas (NASA Black Marble), nubes procedurales animadas, atmósfera, satélites en órbita (GPM, GOES-16), lluvia en vivo en 18 ciudades del mundo y una animación de inmersión al ingresar. El planeta gira hacia la región del usuario según su zona horaria.
 - **Dashboard**: condiciones actuales, anillo de probabilidad de lluvia en 24 h, próxima ventana de lluvia con rango de mm, totales hoy/mañana/7 días, lista de "¿cuándo lloverá?", gráficas de 72 h (probabilidad + mm con banda de incertidumbre), 16 días, comparación de modelos, temperatura/humedad y tabla de datos.
 
@@ -86,8 +88,9 @@ src/
   data/imerg.js      capa satelital NASA GPM IMERG desde GIBS (decodificación a mm/h)
 backend/
   imerg_ingest.py    ingesta horaria de IMERG (GitHub Actions + NASA Earthdata)
+  send_alerts.py     alertas de lluvia por correo (Supabase + Open-Meteo + Resend)
   ui/colors.js       rampa de color de lluvia
-  data/cities.js     ciudades de Colombia
+  data/cities.js     ciudades de referencia del mundo (etiquetas, búsqueda, lugar inicial)
   ai/gbm.js          Gradient Boosting desde cero
   ai/model.js        variables, entrenamiento, validación, inferencia
   ai/worker.js       Web Worker

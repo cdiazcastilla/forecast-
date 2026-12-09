@@ -228,6 +228,7 @@ else {
   const m = new URLSearchParams(location.search).get('m');
   if (m === 'expired') $('err').textContent = 'El enlace del correo expiró o ya se usó. Ingresa con tu correo y contraseña.';
   if (m === 'bye') $('err').innerHTML = '<span style="color:#7ee2a8">Cerraste sesión. ¡Vuelve pronto!</span>';
+  if (m === 'deleted') $('err').innerHTML = '<span style="color:#7ee2a8">Tu cuenta y todos tus datos fueron borrados.</span>';
   initAuth().then((u) => {
     if (!u) return;
     location.replace(NEXT); // ya tiene sesión: directo al panel

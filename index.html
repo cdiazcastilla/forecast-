@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Deepr Forecast — Predicción de lluvia con IA para Colombia</title>
-  <meta name="description" content="Plataforma de predicción de lluvia para Colombia: globo 3D, datos en tiempo real de 8 modelos globales, ensambles y un modelo de IA entrenado por ubicación." />
+  <title>Deepr Forecast — Predicción de lluvia con IA para cualquier lugar del planeta</title>
+  <meta name="description" content="Plataforma de predicción de lluvia para cualquier lugar del planeta: globo 3D, datos en tiempo real de 8 modelos globales, ensambles y un modelo de IA entrenado por ubicación." />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='28' fill='%23081426' stroke='%2366b3ff' stroke-width='4'/><path d='M22 38c-5 0-8-3-8-7s3-7 8-7c1-5 5-8 10-8 6 0 10 4 10 9 4 0 7 3 7 6.5S46 38 42 38z' fill='%2366b3ff'/></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
@@ -25,12 +25,12 @@
       <svg viewBox="0 0 64 64" class="logo"><circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="2.5" opacity=".5"/><path d="M20 40c-5 0-8-3-8-7s3-7 8-7c1-5 5-8 10-8 6 0 10 4 10 9 4 0 7 3 7 6.5S44 40 40 40z" fill="currentColor"/><path d="M24 46l-2 5M32 46l-2 5M40 46l-2 5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
       <div>
         <div class="brand-name">DEEPR<span> FORECAST</span></div>
-        <div class="brand-sub"><span class="tagline">Inteligencia de lluvia para Colombia</span><a class="by" href="https://deeprvoice.com" target="_blank" rel="noopener" title="Un producto de Deepr Labs"><span>by</span><img src="/deepr-labs.png" alt="Deepr Labs" /></a></div>
+        <div class="brand-sub"><span class="tagline">Inteligencia de lluvia para todo el planeta</span><a class="by" href="https://deeprvoice.com" target="_blank" rel="noopener" title="Un producto de Deepr Labs"><span>by</span><img src="/deepr-labs.png" alt="Deepr Labs" /></a></div>
       </div>
     </div>
     <div class="search">
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <input id="search" placeholder="Buscar municipio, ciudad o vereda…" autocomplete="off" />
+      <input id="search" placeholder="Buscar cualquier ciudad o pueblo del mundo…" autocomplete="off" />
       <div id="search-results" class="search-results glass"></div>
     </div>
     <div class="top-right">
@@ -44,7 +44,7 @@
       </div>
       <button id="account-btn" class="btn account" hidden>Ingresar</button>
       <div class="live"><span class="dot"></span><span id="live-text">Conectando…</span></div>
-      <div class="clock"><span id="clock">--:--</span><small>Hora Colombia</small></div>
+      <div class="clock"><span id="clock">--:--</span><small id="clock-tz">Hora local</small></div>
     </div>
   </header>
 
@@ -57,7 +57,7 @@
       <div class="globe-tools">
         <button id="zoom-in" class="tool" title="Acercar">+</button>
         <button id="zoom-out" class="tool" title="Alejar">−</button>
-        <button id="center-co" class="tool" title="Centrar Colombia">⌖</button>
+        <button id="center-co" class="tool" title="Centrar en el lugar">⌖</button>
         <button id="fullscreen" class="tool" title="Pantalla completa">⛶</button>
       </div>
       <div class="hd-info" id="hd-info" hidden><b>HD</b> <span id="hd-alt"></span> · Imágenes © Esri, Maxar, Earthstar Geographics</div>
@@ -133,7 +133,7 @@
         <section class="card glass" id="agro-card">
           <div class="card-head"><span class="eyebrow">🌱 ¿Qué sembrar aquí?</span><span class="badge" id="agro-badge">analizando…</span></div>
           <div class="agro-clim" id="agro-clim">
-            <div><small>Piso térmico</small><b id="ag-piso">--</b></div>
+            <div><small id="ag-piso-l">Piso térmico</small><b id="ag-piso">--</b></div>
             <div><small>Altitud</small><b id="ag-alt">--</b></div>
             <div><small>Temp. media</small><b id="ag-temp">--</b></div>
             <div><small>Lluvia al año</small><b id="ag-rain">--</b></div>
@@ -211,10 +211,35 @@
         </form>
       </div>
       <div id="auth-me" class="av" hidden>
-        <h3>Tu cuenta</h3>
-        <p id="auth-me-email"></p>
-        <button id="auth-chpass" class="btn wide">Cambiar contraseña</button>
-        <button id="auth-out" class="btn wide" style="margin-top:8px">Cerrar sesión</button>
+        <div class="pf-head">
+          <span id="pf-avatar" class="pf-avatar">?</span>
+          <div><h3 id="pf-title">Tu perfil</h3><p id="auth-me-email"></p></div>
+        </div>
+        <form id="pf-name-form" class="pf-sec" novalidate>
+          <label for="pf-name">Nombre</label>
+          <div class="pf-row"><input id="pf-name" maxlength="120" autocomplete="name" placeholder="¿Cómo te llamas?" /><button type="submit" class="btn">Guardar</button></div>
+          <div id="pf-name-err" class="auth-err"></div>
+        </form>
+        <div class="pf-sec">
+          <label>Mis lugares y alertas por correo</label>
+          <p class="fine pf-hint">Activa 🔔 en un lugar y te escribimos la tarde anterior (≈5 p. m. hora local) si se cumple la condición. Máximo un correo al día.</p>
+          <div id="pf-places" class="pf-places"></div>
+        </div>
+        <div class="pf-sec pf-actions">
+          <button id="auth-chpass" class="btn">Cambiar contraseña</button>
+          <button id="auth-out" class="btn">Cerrar sesión</button>
+        </div>
+        <p class="fine pf-danger"><a id="pf-delete">Borrar mi cuenta</a></p>
+      </div>
+      <div id="auth-delete" class="av" hidden>
+        <h3>¿Borrar tu cuenta?</h3>
+        <p>Se eliminan para siempre tu perfil, tus lugares guardados y tus alertas. No se puede deshacer.</p>
+        <form id="delete-form" novalidate>
+          <input id="delete-confirm" autocomplete="off" placeholder="Escribe BORRAR para confirmar" />
+          <div id="delete-err" class="auth-err"></div>
+          <button type="submit" class="btn wide danger">Borrar mi cuenta definitivamente</button>
+        </form>
+        <p class="fine"><a data-back>← Volver</a></p>
       </div>
     </div>
   </div>

@@ -1,0 +1,40 @@
+name: Alertas de lluvia por correo
+
+# Ejecución MANUAL para probar las alertas (Actions → este flujo → Run workflow).
+# El envío automático de cada hora va dentro de deploy.yml para no gastar un job extra.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Prueba: no envía correos, sólo muestra lo que haría'
+        type: boolean
+        default: true
+      force_hour:
+        description: 'Ignorar la ventana de 17:00–22:00 hora local'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alerts
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Enviar alertas
+        env:
+          SUPABASE_URL: https://flelpneznfgrywkyhfbj.supabase.co
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERTS_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
+          ALERTS_FORCE_HOUR: ${{ github.event_name == 'workflow_dispatch' && inputs.force_hour && '1' || '0' }}
+        run: python backend/send_alerts.py

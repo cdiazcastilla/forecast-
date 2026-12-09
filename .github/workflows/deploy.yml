@@ -1,6 +1,6 @@
 name: Deploy a GitHub Pages
 
-# Se ejecuta al subir cambios a main y cada hora (para traer lluvia satelital nueva de la NASA).
+# Se ejecuta al subir cambios a main y cada hora (lluvia satelital nueva de la NASA y alertas por correo).
 on:
   push:
     branches: [main]
@@ -31,6 +31,19 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r backend/requirements.txt
+      # ---------- Alertas de lluvia por correo (Supabase + Resend) ----------
+      # Cada lugar recibe su correo entre las 17:00 y las 22:00 de su hora local, máx. una vez al día.
+      # Un fallo aquí nunca bloquea el despliegue.
+      - name: Alertas de lluvia por correo
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          SUPABASE_URL: https://flelpneznfgrywkyhfbj.supabase.co
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        run: python backend/send_alerts.py
+
       - name: Restaurar estado IMERG
         uses: actions/cache/restore@v4
         with:

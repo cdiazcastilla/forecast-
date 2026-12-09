@@ -1,8 +1,10 @@
 // Ejecuta el entrenamiento y la inferencia fuera del hilo principal para que el globo siga fluido.
 import { trainLocationModel, predict, aggregateDaily, rainWindows } from './model.js';
+import { setTzOffset } from '../data/api.js';
 
 self.onmessage = async (e) => {
-  const { id, lat, lng, dataBase } = e.data;
+  const { id, lat, lng, dataBase, tzOffset } = e.data;
+  setTzOffset(tzOffset);
   const progress = (p, msg) => self.postMessage({ id, type: 'progress', p, msg });
   let model = null, trainError = null;
   try {

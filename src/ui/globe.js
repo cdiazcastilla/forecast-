@@ -2,7 +2,7 @@ import Globe from 'globe.gl';
 import * as THREE from 'three';
 import { feature } from 'topojson-client';
 import { geoContains } from 'd3';
-import { CITIES } from '../data/cities.js';
+import { LABEL_CITIES } from '../data/cities.js';
 import { goesCloudUrl } from '../data/api.js';
 
 const BASE = import.meta.env.BASE_URL;
@@ -15,11 +15,10 @@ const HD_OFF = 0.85; // histéresis para no parpadear
 export { rainColor, RAIN_STOPS } from './colors.js';
 import { rainColor } from './colors.js';
 
-export async function createGlobe(el, { onPick }) {
+export async function createGlobe(el, { onPick, start = { lat: 6, lng: -72 } }) {
   const topo = await fetch(`${BASE}countries-50m.json`).then((r) => r.json());
   const countries = feature(topo, topo.objects.countries).features;
-  const colombia = countries.find((f) => f.id === '170' || f.properties.name === 'Colombia');
-  const neighbors = countries.filter((f) => ['218', '604', '076', '862', '591', '188', '558', '340'].includes(f.id));
+  const countryAt = (lat, lng) => countries.find((f) => geoContains(f, [lng, lat])) || null;
 
   const globe = new Globe(el, { animateIn: true })
     .width(el.clientWidth).height(el.clientHeight)
@@ -27,15 +26,15 @@ export async function createGlobe(el, { onPick }) {
     .bumpImageUrl(`${BASE}textures/earth-topology.png`)
     .backgroundImageUrl(`${BASE}textures/night-sky.png`)
     .showAtmosphere(true).atmosphereColor('#4da3ff').atmosphereAltitude(0.22)
-    .polygonsData([colombia, ...neighbors])
-    .polygonCapColor((f) => (f === colombia ? 'rgba(77,163,255,0.06)' : 'rgba(0,0,0,0)'))
+    .polygonsData([])
+    .polygonCapColor(() => 'rgba(77,163,255,0.06)')
     .polygonSideColor(() => 'rgba(77,163,255,0.05)')
-    .polygonStrokeColor((f) => (f === colombia ? 'rgba(140,200,255,0.95)' : 'rgba(255,255,255,0.18)'))
-    .polygonAltitude((f) => (f === colombia ? 0.006 : 0.002))
+    .polygonStrokeColor(() => 'rgba(140,200,255,0.95)')
+    .polygonAltitude(0.006)
     .polygonLabel(() => '')
     .onPolygonClick((f, ev, { lat, lng }) => onPick({ lat, lng }))
     .onGlobeClick(({ lat, lng }) => onPick({ lat, lng }))
-    .labelsData(CITIES.slice(0, 32))
+    .labelsData(LABEL_CITIES)
     .labelLat('lat').labelLng('lng')
     // la fuente vectorial del globo no trae tildes: se normalizan sólo para la etiqueta 3D
     .labelText((d) => d.name.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
@@ -59,12 +58,14 @@ export async function createGlobe(el, { onPick }) {
   lights.forEach((l) => { if (l.type === 'DirectionalLight') l.intensity = 2.6; if (l.type === 'AmbientLight') l.intensity = 0.9; });
 
   const ctrl = globe.controls();
-  ctrl.autoRotate = false; // el usuario mueve el globo a su gusto ctrl.enableDamping = true; ctrl.maxDistance = 650; // minDistance: el que fija globe.gl (a pocos km del suelo)
+  ctrl.autoRotate = false; // el usuario mueve el globo a su gusto
+  ctrl.enableDamping = true;
+  ctrl.maxDistance = 650; // minDistance: el que fija globe.gl (a pocos km del suelo)
 
 
   globe.pointOfView({ lat: 22, lng: -40, altitude: 3.2 });
-  const HOME = { lat: 6, lng: -72, altitude: 1.8 }; // planeta completo con Colombia al frente
-  setTimeout(() => globe.pointOfView(HOME, 3200), 600);
+  let home = { lat: start.lat, lng: start.lng, altitude: 1.8 }; // planeta completo con el lugar al frente
+  setTimeout(() => globe.pointOfView(home, 3200), 600);
 
   // Capa de nubes: infrarrojo GOES-East (tiempo casi real, NASA GIBS)
   let clouds = null, rainMesh = null;
@@ -82,26 +83,43 @@ export async function createGlobe(el, { onPick }) {
     api.onCloudStatus?.(true);
   }, undefined, () => api.onCloudStatus?.(false));
 
-  // Puntos de grilla dentro de Colombia
-  const grid = [];
-  const step = 0.6;
-  for (let lat = -4.2; lat <= 12.6; lat += step) {
-    for (let lng = -79.2; lng <= -66.9; lng += step) {
-      if (geoContains(colombia, [lng, lat])) grid.push({ lat: +lat.toFixed(2), lng: +lng.toFixed(2) });
+  // Grilla regional de lluvia: ~900 × 900 km alrededor del lugar seleccionado
+  function gridAround(p, half = 4.2, step = 0.6) {
+    const out = [];
+    const lat0 = Math.round(p.lat / step) * step, lng0 = Math.round(p.lng / step) * step;
+    const kx = 1 / Math.max(0.35, Math.cos((p.lat * Math.PI) / 180)); // misma distancia en km hacia los polos
+    for (let lat = lat0 - half; lat <= lat0 + half + 1e-6; lat += step) {
+      if (Math.abs(lat) > 89) continue;
+      for (let lng = lng0 - half * kx; lng <= lng0 + half * kx + 1e-6; lng += step * kx) {
+        const L = ((lng + 540) % 360) - 180;
+        out.push({ lat: +lat.toFixed(2), lng: +L.toFixed(2) });
+      }
     }
+    return out;
   }
-  grid.push({ lat: 12.55, lng: -81.72 }); // San Andrés
+  let grid = []; // se llena con setRegion() al elegir el primer lugar
 
   let barRadius = 0.22;
   const state = { clouds: true, mode: 'forecast', cloudsLoaded: false };
 
   const api = {
-    globe, grid, colombia,
+    globe, countryAt,
+    get grid() { return grid; },
+    /** Recalcula la grilla de lluvia alrededor de p; devuelve true si cambió. */
+    setRegion(p) {
+      const g = gridAround(p);
+      if (grid.length && grid.length === g.length && grid[0].lat === g[0].lat && grid[0].lng === g[0].lng) return false;
+      grid = g; return true;
+    },
     setSelected(p) {
       globe.ringsData([{ lat: p.lat, lng: p.lng }]);
+      home = { lat: p.lat, lng: p.lng, altitude: 1.8 };
+      const c = countryAt(p.lat, p.lng);
+      globe.polygonsData(c ? [c] : []);
+      return c ? c.properties.name : '';
     },
     flyTo(p, alt = 1.15) { globe.pointOfView({ lat: p.lat, lng: p.lng, altitude: alt }, 1600); },
-    home() { globe.pointOfView(HOME, 1200); },
+    home() { globe.pointOfView(home, 1200); },
     zoom(factor) {
       const pov = globe.pointOfView();
       globe.pointOfView({ ...pov, altitude: Math.min(5.5, Math.max(0.0008, pov.altitude * factor)) }, 450);

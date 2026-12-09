@@ -1,11 +1,11 @@
 import './style.css';
 import { createGlobe } from './ui/globe.js';
 import { hourlyChart, dailyChart, modelsChart, tempChart } from './ui/charts.js';
-import { CITIES, DEFAULT_CITY, COLOMBIA_BBOX } from './data/cities.js';
-import { fetchOverview, fetchGrid, fetchClimate, fetchSeasonal, geocode, MODEL_LABELS } from './data/api.js';
+import { CITIES, defaultCity } from './data/cities.js';
+import { fetchOverview, fetchGrid, fetchClimate, fetchSeasonal, geocode, reverseGeocode, setTzOffset, getTzOffset, guessTzOffset, localNow, localKey, MODEL_LABELS } from './data/api.js';
 import { computeOutlook, ensoText } from './data/seasonal.js';
-import { AUTH_ENABLED, GOOGLE_ENABLED, initAuth, onAuthChange, currentUser, signInWithGoogle, signOut, signUp, signInWithPassword, sendPasswordReset, updatePassword, resendConfirmation, authErrorText, authLinkResult, listPlaces, savePlace, deletePlace, findPlace } from './data/auth.js';
-import { rankCrops, plantingMonths, pisoTermico, MESES } from './data/crops.js';
+import { AUTH_ENABLED, GOOGLE_ENABLED, initAuth, onAuthChange, currentUser, signInWithGoogle, signOut, signUp, signInWithPassword, sendPasswordReset, updatePassword, resendConfirmation, authErrorText, authLinkResult, listPlaces, savePlace, deletePlace, findPlace, getProfile, updateName, renamePlace, deleteAccount, listAlerts, saveAlert, ALERT_KINDS } from './data/auth.js';
+import { rankCrops, plantingMonths, climateZone, MESES } from './data/crops.js';
 import { latestFrame, frameAt, valueAt, cellMean } from './data/imerg.js';
 import { intensityLabel } from './ai/model.js';
 
@@ -25,11 +25,10 @@ const wx = (code, isDay = 1) => { const w = WMO[code] || ['—', '🌡️']; ret
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const parse = (t) => new Date(t + ':00');
 const hh = (t) => t.slice(11, 16);
-const bogotaNow = () => new Date(Date.now() - 5 * 3600e3);
-const todayKey = () => bogotaNow().toISOString().slice(0, 10);
+const todayKey = () => localNow().toISOString().slice(0, 10);
 function dayWord(t) {
   const d = t.slice(0, 10), today = todayKey();
-  const tomorrow = new Date(bogotaNow().getTime() + 86400e3).toISOString().slice(0, 10);
+  const tomorrow = new Date(localNow().getTime() + 86400e3).toISOString().slice(0, 10);
   if (d === today) return 'Hoy';
   if (d === tomorrow) return 'Mañana';
   const dt = parse(t); return `${DIAS[dt.getDay()][0].toUpperCase()}${DIAS[dt.getDay()].slice(1)} ${dt.getDate()}`;
@@ -39,8 +38,17 @@ function toast(msg, ms = 3500) { const t = $('toast'); t.textContent = msg; t.cl
 function setLive(kind, text) { const l = document.querySelector('.live'); l.className = `live ${kind}`; $('live-text').textContent = text; }
 const dist = (a, b) => Math.hypot(a.lat - b.lat, (a.lng - b.lng) * Math.cos((a.lat * Math.PI) / 180)) * 111;
 
+// ---------- lugar inicial: el del enlace o la ciudad de tu zona horaria ----------
+const fromHash = (() => {
+  const [lat, lng, name] = location.hash.slice(1).split(',');
+  if (!lat || !lng || Number.isNaN(+lat) || Number.isNaN(+lng)) return null;
+  return { lat: +lat, lng: +lng, name: decodeURIComponent(name || 'Ubicación'), dep: '' };
+})();
+const startLoc = fromHash || defaultCity();
+const wantProfile = location.hash === '#perfil'; // enlace «tu perfil» de los correos de alerta
+
 // ---------- globo ----------
-const globe = await createGlobe($('globe'), { onPick: (p) => pickPoint(p) });
+const globe = await createGlobe($('globe'), { onPick: (p) => pickPoint(p), start: startLoc });
 globe.onHdChange = (on) => { $('hd-info').hidden = !on; };
 globe.onAltitude = (alt) => {
   const km = alt * 6371;
@@ -60,16 +68,22 @@ $('fullscreen').onclick = () => {
 };
 document.addEventListener('fullscreenchange', () => { $('fullscreen').classList.toggle('on', !!document.fullscreenElement); setTimeout(() => globe.resize(), 50); });
 
-function pickPoint(p) {
-  const { minLat, maxLat, minLng, maxLng } = COLOMBIA_BBOX;
-  if (p.lat < minLat - 1 || p.lat > maxLat + 1 || p.lng < minLng - 1 || p.lng > maxLng + 1) {
-    toast('Selecciona un punto dentro de Colombia 🇨🇴');
-    return;
-  }
+// Cualquier punto del planeta: se nombra con geocodificación inversa (o coordenadas si no hay datos)
+const coordName = (p) => `${Math.abs(p.lat).toFixed(2)}° ${p.lat >= 0 ? 'N' : 'S'}, ${Math.abs(p.lng).toFixed(2)}° ${p.lng >= 0 ? 'E' : 'O'}`;
+async function pickPoint(p) {
   if (p.name) return selectLocation(p);
+  const loc = { lat: p.lat, lng: p.lng, name: coordName(p), dep: '' };
   const near = CITIES.reduce((a, c) => (dist(c, p) < dist(a, p) ? c : a), CITIES[0]);
-  const d = dist(near, p);
-  selectLocation({ lat: p.lat, lng: p.lng, name: d < 12 ? near.name : `${p.lat.toFixed(2)}°, ${p.lng.toFixed(2)}°`, dep: d < 12 ? near.dep : `a ${Math.round(d)} km de ${near.name}` });
+  if (dist(near, p) < 8) Object.assign(loc, { name: near.name, dep: near.dep });
+  selectLocation(loc);
+  if (dist(near, p) < 8) return;
+  const r = await reverseGeocode(p.lat, p.lng);
+  if (state.loc !== loc) return;
+  if (r) loc.name = r.name, loc.dep = r.dep;
+  else if (loc.country) loc.dep = loc.country;
+  else return;
+  $('loc-name').textContent = loc.dep ? `${loc.name} · ${loc.dep}` : loc.name;
+  location.hash = `${loc.lat.toFixed(4)},${loc.lng.toFixed(4)},${encodeURIComponent(loc.name)}`;
 }
 
 // ---------- worker de IA ----------
@@ -92,24 +106,31 @@ async function selectLocation(loc, { fly = true } = {}) {
   location.hash = `${loc.lat.toFixed(4)},${loc.lng.toFixed(4)},${encodeURIComponent(loc.name)}`;
   $('loc-name').textContent = loc.dep ? `${loc.name} · ${loc.dep}` : loc.name;
   refreshStar();
-  globe.setSelected(loc);
+  const country = globe.setSelected(loc);
+  if (!loc.country) loc.country = country;
+  if (globe.setRegion(loc)) loadGrid();
   renderSatObs();
-  loadAgro(loc, id);
   if (fly) globe.flyTo(loc);
   resetAI();
-  worker.postMessage({ id, lat: loc.lat, lng: loc.lng, dataBase: DATA_BASE });
-  try {
-    setLive('', 'Actualizando…');
-    const ov = await fetchOverview(loc.lat, loc.lng);
-    if (id !== state.reqId) return;
-    state.overview = ov;
-    renderNow();
-    setLive('ok', `En vivo · ${hh(ov.current.time)}`);
-    if (state.tab === 'temp' || state.tab === 'daily') renderDock();
-  } catch (err) {
+  // la hora local del lugar se estima por la longitud hasta que Open-Meteo devuelve su zona horaria
+  setTzOffset(guessTzOffset(loc.lng)); state.tzAbbr = '';
+  setLive('', 'Actualizando…');
+  let ov = null;
+  try { ov = await fetchOverview(loc.lat, loc.lng); } catch { /* se informa abajo */ }
+  if (id !== state.reqId) return;
+  if (ov) { setTzOffset(ov.utc_offset_seconds); state.tzAbbr = ov.timezone_abbreviation || ''; }
+  tickClock();
+  loadAgro(loc, id);
+  worker.postMessage({ id, lat: loc.lat, lng: loc.lng, dataBase: DATA_BASE, tzOffset: getTzOffset() });
+  if (!ov) {
     setLive('err', 'Sin conexión a datos');
     toast('No se pudieron cargar las condiciones actuales.');
+    return;
   }
+  state.overview = ov;
+  renderNow();
+  setLive('ok', `En vivo · ${hh(ov.current.time)}`);
+  if (state.tab === 'temp' || state.tab === 'daily') renderDock();
 }
 
 function renderNow() {
@@ -169,7 +190,7 @@ async function loadSeasonal(loc, id, clim) {
   $('season-badge').textContent = 'calculando…'; $('season-badge').className = 'badge';
   $('season-months').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
   loadEnso().then((e) => {
-    const t = ensoText(e);
+    const t = ensoText(e, loc);
     $('enso').className = `enso ${t ? t.cls : ''}`;
     $('enso').innerHTML = t
       ? `<span class="enso-i">${t.icon}</span><div><div class="enso-t">${t.title}<span>Niño 3.4: ${t.anom > 0 ? '+' : ''}${t.anom.toFixed(1)} °C</span></div><small>${t.text}</small></div>`
@@ -204,21 +225,22 @@ async function loadSeasonal(loc, id, clim) {
 }
 function renderAgro(c) {
   const alt = Math.round(c.elevation ?? state.loc.elev ?? 0);
-  const piso = pisoTermico(alt);
-  $('ag-piso').textContent = piso.name;
+  const zone = climateZone(state.loc.lat, alt, c.temp);
+  $('ag-piso-l').textContent = zone.label;
+  $('ag-piso').textContent = zone.name;
   $('ag-alt').textContent = `${alt.toLocaleString('es-CO')} m`;
   $('ag-temp').textContent = `${c.temp.toFixed(1)} °C`;
   $('ag-rain').textContent = `${Math.round(c.rain).toLocaleString('es-CO')} mm`;
   const plant = plantingMonths(c.monthly);
   const max = Math.max(...c.monthly, 1);
-  const cur = bogotaNow().getUTCMonth();
+  const cur = localNow().getUTCMonth();
   $('agro-months').innerHTML = c.monthly.map((v, m) => `
     <div class="am${plant.includes(m) ? ' plant' : ''}${m === cur ? ' cur' : ''}" title="${MESES[m]}: ${Math.round(v)} mm${plant.includes(m) ? ' · buen mes para sembrar' : ''}">
       <span class="am-v">${Math.round(v)}</span>
       <span class="am-bar"><i style="height:${Math.max(3, (v / max) * 100)}%"></i></span>
       <span class="am-m">${plant.includes(m) ? '▲' : ''}${MESES[m][0]}</span>
     </div>`).join('');
-  const ranked = rankCrops({ alt, temp: c.temp, rain: c.rain, dryMonths: c.dryMonths });
+  const ranked = rankCrops({ lat: state.loc.lat, alt, temp: c.temp, rain: c.rain, dryMonths: c.dryMonths });
   const good = ranked.filter((x) => x.score >= 45).slice(0, 7);
   const list = good.length ? good : ranked.slice(0, 3);
   $('agro-badge').textContent = `${ranked.filter((x) => x.score >= 70).length} muy aptos`;
@@ -231,7 +253,7 @@ function renderAgro(c) {
         <span class="crop-track"><i style="width:${x.score}%"></i></span>
         <small>${x.notes.join(' · ')}</small></div>
     </div>`;
-  }).join('') + (good.length ? '' : '<div class="empty">Clima difícil para cultivos comunes (por ejemplo, páramo o zona muy seca).</div>');
+  }).join('') + (good.length ? '' : '<div class="empty">Clima difícil para cultivos comunes (por ejemplo, alta montaña, desierto o frío polar).</div>');
 }
 
 // ---------- render de IA ----------
@@ -314,16 +336,20 @@ function renderDock() {
 }
 let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderDock, 150); });
 
-// ---------- campo nacional ----------
+// ---------- mapa regional de lluvia (alrededor del lugar) ----------
+let gridReq = 0;
 async function loadGrid() {
+  const req = ++gridReq, pts = globe.grid;
   try {
-    const res = await fetchGrid(globe.grid, { hours: 72 });
-    state.grid = res.map((r, i) => ({ ...globe.grid[i], pr: r.hourly.precipitation, pp: r.hourly.precipitation_probability }));
-    state.gridTimes = res[0].hourly.time;
+    const res = await fetchGrid(pts, { hours: 72 });
+    if (req !== gridReq) return;
+    state.grid = res.map((r, i) => ({ ...pts[i], pr: r.hourly.precipitation, pp: r.hourly.precipitation_probability }));
+    // la grilla llega en UTC: se muestra en la hora local del lugar
+    state.gridTimes = res[0].hourly.time.map((t) => localKey(new Date(`${t}:00Z`)));
     $('time').max = state.gridTimes.length - 3;
     renderGrid();
   } catch (e) {
-    toast('No se pudo cargar el campo de lluvia nacional.');
+    if (req === gridReq) toast('No se pudo cargar el mapa de lluvia de la región.');
   }
 }
 function renderGrid() {
@@ -341,7 +367,6 @@ function renderGrid() {
 }
 
 // ---------- lluvia observada por satélite (NASA GPM IMERG) ----------
-const localKey = (d) => new Date(d.getTime() - 5 * 3600e3).toISOString().slice(0, 16);
 async function loadImerg() {
   try {
     state.imerg = await latestFrame();
@@ -480,14 +505,14 @@ function showResults(items) {
 function choose(c) { sInput.value = ''; sRes.classList.remove('open'); sInput.blur(); selectLocation(c); }
 sInput.addEventListener('input', () => {
   const q = norm(sInput.value.trim());
-  const local = CITIES.filter((c) => norm(c.name).includes(q) || norm(c.dep).includes(q)).slice(0, 6);
+  const local = CITIES.filter((c) => norm(c.name).startsWith(q) || norm(c.dep).includes(q)).slice(0, 5);
   showResults(local);
   clearTimeout(sTimer);
   if (q.length >= 3) sTimer = setTimeout(async () => {
     try {
       const remote = await geocode(sInput.value.trim());
-      const seen = new Set(local.map((c) => norm(c.name + c.dep)));
-      showResults([...local, ...remote.filter((r) => !seen.has(norm(r.name + r.dep)))].slice(0, 10));
+      const near = (a, b) => norm(a.name) === norm(b.name) && dist(a, b) < 30;
+      showResults([...local, ...remote.filter((r) => !local.some((c) => near(c, r)))].slice(0, 10));
     } catch { /* sin red */ }
   }, 280);
 });
@@ -507,24 +532,23 @@ $('locate').onclick = () => {
 };
 
 // ---------- reloj y refresco ----------
-function tickClock() { const d = bogotaNow(); $('clock').textContent = d.toISOString().slice(11, 16); }
+function tickClock() {
+  $('clock').textContent = localNow().toISOString().slice(11, 16);
+  const off = getTzOffset() / 3600, abbr = state.tzAbbr && !/^[+-]?\d/.test(state.tzAbbr) ? state.tzAbbr : `UTC${off >= 0 ? '+' : '−'}${Math.abs(off)}`;
+  $('clock-tz').textContent = `Hora local · ${abbr}`;
+}
 tickClock(); setInterval(tickClock, 10000);
 setInterval(() => { if (state.loc) selectLocation(state.loc, { fly: false }); loadGrid(); loadImerg(); loadBackend(); }, 20 * 60 * 1000);
 
 // ---------- arranque ----------
-const fromHash = (() => {
-  const [lat, lng, name] = location.hash.slice(1).split(',');
-  if (!lat || !lng || Number.isNaN(+lat)) return null;
-  return { lat: +lat, lng: +lng, name: decodeURIComponent(name || 'Ubicación'), dep: '' };
-})();
-selectLocation(fromHash || DEFAULT_CITY, { fly: false });
+selectLocation(startLoc, { fly: false });
 initAuth().then(async (u) => {
   // el panel es sólo para usuarios registrados
   if (AUTH_ENABLED && !u) { goLogin(authLinkResult() === 'error' ? 'expired' : ''); return; }
   // con sesión y sin un lugar en el enlace, abre el primer lugar guardado
   if (u && !fromHash) { const [first] = await listPlaces().catch(() => []); if (first) selectLocation(first); }
+  if (u && wantProfile) openProfile();
 });
-loadGrid();
 loadImerg();
 loadBackend();
 
@@ -555,7 +579,8 @@ async function renderPlaces() {
   $('places-where').textContent = currentUser() ? 'en tu cuenta' : 'en este navegador';
   let arr = [];
   try { arr = await listPlaces(); } catch { list.innerHTML = '<div class="empty">No se pudieron cargar tus lugares.</div>'; return; }
-  const login = AUTH_ENABLED && !currentUser() ? '<div class="hint"><a data-login>Ingresa</a> para guardarlos en tu cuenta y verlos en cualquier dispositivo.</div>' : '';
+  const login = AUTH_ENABLED && !currentUser() ? '<div class="hint"><a data-login>Ingresa</a> para guardarlos en tu cuenta y verlos en cualquier dispositivo.</div>'
+    : currentUser() && arr.length ? '<div class="hint"><a data-profile>🔔 Alertas por correo y nombres →</a></div>' : '';
   list.innerHTML = (arr.length
     ? arr.map((p) => `<div class="pl" data-id="${esc(p.id)}"><div><b>${esc(p.name)}</b><small>${p.dep ? `${esc(p.dep)} · ` : ''}${p.lat.toFixed(2)}, ${p.lng.toFixed(2)}</small></div><button data-del="${esc(p.id)}" title="Quitar">×</button></div>`).join('')
     : '<div class="empty">Aún no tienes lugares. Toca la ☆ junto al nombre del lugar para guardarlo.</div>') + login;
@@ -569,6 +594,7 @@ async function renderPlaces() {
     };
   });
   list.querySelector('[data-login]')?.addEventListener('click', () => { $('places-pop').hidden = true; goLogin(); });
+  list.querySelector('[data-profile]')?.addEventListener('click', () => { $('places-pop').hidden = true; openProfile(); });
 }
 $('places-btn').onclick = (e) => { e.stopPropagation(); const pop = $('places-pop'); pop.hidden = !pop.hidden; if (!pop.hidden) renderPlaces(); };
 document.addEventListener('click', (e) => { if (!e.target.closest('.pop-wrap')) $('places-pop').hidden = true; });
@@ -578,6 +604,7 @@ let authMode = 'login';
 function showView(id) {
   document.querySelectorAll('#auth-modal .av').forEach((v) => { v.hidden = v.id !== id; });
   document.querySelectorAll('#auth-modal .auth-err').forEach((e) => { e.textContent = ''; });
+  document.querySelector('#auth-modal .modal-box').classList.toggle('wide', id === 'auth-me');
   $('auth-modal').hidden = false;
 }
 function setMode(mode) {
@@ -593,7 +620,7 @@ function setMode(mode) {
   $('auth-err').textContent = '';
 }
 function openAuth(mode) {
-  if (currentUser()) { $('auth-me-email').textContent = currentUser().email || ''; showView('auth-me'); return; }
+  if (currentUser()) { openProfile(); return; }
   if (mode) setMode(mode);
   showView('auth-in');
   setTimeout(() => $(authMode === 'signup' ? 'auth-name' : 'auth-email').focus(), 50);
@@ -674,6 +701,116 @@ $('newpass-form').onsubmit = (e) => {
   });
 };
 $('auth-chpass').onclick = () => { showView('auth-newpass'); $('newpass-1').focus(); };
+
+// ----- Perfil: nombre, lugares con alertas por correo, borrar cuenta -----
+function paintProfileHead(name) {
+  const u = currentUser();
+  const label = name || (u?.email || '').split('@')[0];
+  $('pf-avatar').textContent = (label[0] || '?').toUpperCase();
+  $('pf-title').textContent = name ? name : 'Tu perfil';
+  $('auth-me-email').textContent = u?.email || '';
+}
+async function openProfile() {
+  const u = currentUser();
+  paintProfileHead(u?.user_metadata?.full_name || '');
+  $('pf-name').value = u?.user_metadata?.full_name || '';
+  showView('auth-me');
+  getProfile().then((p) => { if (p) { $('pf-name').value = p.full_name || ''; paintProfileHead(p.full_name); } }).catch(() => {});
+  renderProfilePlaces();
+}
+$('pf-name-form').onsubmit = (e) => {
+  e.preventDefault();
+  busy($('pf-name-form'), async () => {
+    try { await updateName($('pf-name').value); paintProfileHead($('pf-name').value.trim()); toast('Nombre guardado ✔', 1800); }
+    catch (ex) { $('pf-name-err').textContent = authErrorText(ex); }
+  });
+};
+
+async function renderProfilePlaces() {
+  const box = $('pf-places');
+  box.innerHTML = '<div class="skeleton"></div>';
+  let places = [], alerts = [];
+  try { [places, alerts] = await Promise.all([listPlaces(), listAlerts()]); }
+  catch { box.innerHTML = '<div class="empty">No se pudieron cargar tus lugares.</div>'; return; }
+  if (!places.length) { box.innerHTML = '<div class="empty">Aún no tienes lugares. Busca uno y toca la ☆ junto a su nombre para guardarlo.</div>'; return; }
+  box.innerHTML = places.map((p) => {
+    const mine = alerts.filter((a) => a.place_id === p.id);
+    const on = mine.some((a) => a.enabled);
+    const rows = Object.entries(ALERT_KINDS).map(([k, d]) => {
+      const a = mine.find((x) => x.kind === k);
+      return `<label><input type="checkbox" data-k="${k}" ${a?.enabled ? 'checked' : ''} /> ${d.label}
+        <input type="number" data-t="${k}" min="${d.min}" max="${d.max}" step="1" value="${a ? +a.threshold : d.def}" /><span class="u">${d.unit}</span></label>`;
+    }).join('');
+    const last = mine.map((a) => a.last_sent_at).filter(Boolean).sort().pop();
+    return `<div class="pf-pl" data-id="${esc(p.id)}">
+      <div class="pf-pl-h">
+        <div class="nm" title="Ver pronóstico"><b>${esc(p.name)}</b><small>${p.dep ? `${esc(p.dep)} · ` : ''}${p.lat.toFixed(2)}, ${p.lng.toFixed(2)}</small></div>
+        <button class="ic${on ? ' on' : ''}" data-act="bell" title="Alertas por correo">${on ? '🔔' : '🔕'}</button>
+        <button class="ic" data-act="ren" title="Cambiar nombre">✎</button>
+        <button class="ic del" data-act="del" title="Quitar lugar">×</button>
+      </div>
+      <div class="pf-al" hidden>${rows}<span class="st">${last ? `Último aviso: ${new Date(last).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Los cambios se guardan solos.'}</span></div>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('.pf-pl').forEach((el) => {
+    const p = places.find((x) => x.id === el.dataset.id);
+    const panel = el.querySelector('.pf-al'), bell = el.querySelector('[data-act=bell]');
+    el.querySelector('.nm').onclick = () => { closeAuth(); selectLocation({ name: p.name, dep: p.dep, lat: p.lat, lng: p.lng }); };
+    bell.onclick = () => {
+      panel.hidden = !panel.hidden;
+      // al abrir un lugar sin alertas, se propone la de lluvia (el usuario la confirma con la casilla)
+      if (!panel.hidden && !panel.querySelector('input:checked')) panel.querySelector('[data-k=rain_day_mm]').focus();
+    };
+    el.querySelector('[data-act=del]').onclick = async () => {
+      if (!confirm(`¿Quitar «${p.name}» de tus lugares? También se borran sus alertas.`)) return;
+      try { await deletePlace(p.id); refreshStar(); renderProfilePlaces(); } catch (ex) { toast(ex.message); }
+    };
+    el.querySelector('[data-act=ren]').onclick = () => {
+      const nm = el.querySelector('.nm');
+      nm.innerHTML = `<input value="${esc(p.name)}" maxlength="80" />`;
+      const inp = nm.querySelector('input'); inp.focus(); inp.select();
+      nm.onclick = null;
+      let done = false;
+      const finish = async (save) => {
+        if (done) return; done = true;
+        const v = inp.value.trim();
+        if (save && v && v !== p.name) {
+          try { await renamePlace(p.id, v); if (state.loc && dist(state.loc, p) < 0.2) { state.loc.name = v; $('loc-name').textContent = p.dep ? `${v} · ${p.dep}` : v; } }
+          catch (ex) { toast(ex.message); }
+        }
+        renderProfilePlaces();
+      };
+      inp.onkeydown = (ev) => { if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') { ev.stopPropagation(); finish(false); } };
+      inp.onblur = () => finish(true);
+    };
+    const save = async (k) => {
+      const d = ALERT_KINDS[k];
+      const cb = panel.querySelector(`[data-k=${k}]`), num = panel.querySelector(`[data-t=${k}]`);
+      const v = Math.min(d.max, Math.max(d.min, Math.round(+num.value || d.def)));
+      num.value = v;
+      try {
+        await saveAlert(p.id, k, v, cb.checked);
+        const any = !!panel.querySelector('input[type=checkbox]:checked');
+        bell.classList.toggle('on', any); bell.textContent = any ? '🔔' : '🔕';
+        panel.querySelector('.st').textContent = cb.checked ? '✔ Guardado. Te avisaremos por correo.' : '✔ Guardado.';
+      } catch (ex) { panel.querySelector('.st').textContent = `No se pudo guardar: ${ex.message}`; }
+    };
+    Object.keys(ALERT_KINDS).forEach((k) => {
+      panel.querySelector(`[data-k=${k}]`).onchange = () => save(k);
+      panel.querySelector(`[data-t=${k}]`).onchange = () => { panel.querySelector(`[data-k=${k}]`).checked = true; save(k); };
+    });
+  });
+}
+
+$('pf-delete').onclick = () => { $('delete-confirm').value = ''; showView('auth-delete'); $('delete-confirm').focus(); };
+$('delete-form').onsubmit = (e) => {
+  e.preventDefault();
+  if ($('delete-confirm').value.trim().toUpperCase() !== 'BORRAR') { $('delete-err').textContent = 'Escribe BORRAR para confirmar.'; return; }
+  busy($('delete-form'), async () => {
+    try { await deleteAccount(); history.replaceState(null, '', location.pathname); goLogin('deleted'); }
+    catch (ex) { $('delete-err').textContent = authErrorText(ex); }
+  });
+};
 $('auth-out').onclick = async () => { await signOut(); goLogin('bye'); };
 
 // Al volver de un enlace del correo

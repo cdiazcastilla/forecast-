@@ -169,3 +169,60 @@ function migrateLocalPlaces() {
   })().finally(() => { migrating = null; });
   return migrating;
 }
+
+// ---------- Perfil ----------
+export async function getProfile() {
+  if (!user) return null;
+  const { data, error } = await sb.from('profiles').select('full_name,prefs').eq('id', user.id).maybeSingle();
+  if (error) throw error;
+  return { full_name: data?.full_name ?? user.user_metadata?.full_name ?? '', prefs: data?.prefs || {} };
+}
+
+export async function updateName(fullName) {
+  const name = String(fullName || '').trim().slice(0, 120);
+  const { error } = await sb.from('profiles').update({ full_name: name || null }).eq('id', user.id);
+  if (error) throw error;
+  // también en los metadatos de la sesión, para mostrarlo sin consultar la tabla
+  const { data, error: e2 } = await sb.auth.updateUser({ data: { full_name: name } });
+  if (e2) throw e2;
+  user = data.user || user;
+  emit();
+}
+
+export async function renamePlace(id, name) {
+  const { error } = await sb.from('places').update({ name: String(name).trim().slice(0, 80) || 'Mi lugar' }).eq('id', id);
+  if (error) throw error;
+}
+
+/** Borra la cuenta y todos sus datos (lugares, alertas, perfil). No se puede deshacer. */
+export async function deleteAccount() {
+  const { error } = await sb.rpc('delete_my_account');
+  if (error) throw error;
+  await sb.auth.signOut({ scope: 'local' }).catch(() => {});
+  user = null;
+  try { localStorage.removeItem(LOCAL_KEY); } catch { /* nada */ }
+  emit();
+}
+
+// ---------- Alertas por correo ----------
+// kind: 'rain_day_mm' (lluvia de mañana ≥ X mm) · 'rain_prob' (prob. ≥ X %) · 'dry_spell_days' (≥ X días sin lluvia)
+export const ALERT_KINDS = {
+  rain_day_mm: { label: 'Lluvia mañana ≥', unit: 'mm', def: 20, min: 1, max: 300 },
+  rain_prob: { label: 'Probabilidad mañana ≥', unit: '%', def: 80, min: 10, max: 100 },
+  dry_spell_days: { label: 'Días seguidos sin lluvia ≥', unit: 'días', def: 5, min: 2, max: 7 },
+};
+
+export async function listAlerts() {
+  if (!user) return [];
+  const { data, error } = await sb.from('alerts').select('id,place_id,kind,threshold,enabled,last_sent_at');
+  if (error) throw error;
+  return data;
+}
+
+export async function saveAlert(placeId, kind, threshold, enabled) {
+  const { error } = await sb.from('alerts').upsert(
+    { place_id: placeId, kind, threshold: +threshold, enabled: !!enabled },
+    { onConflict: 'place_id,kind' },
+  );
+  if (error) throw error;
+}
