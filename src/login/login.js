@@ -1,6 +1,5 @@
 import './login.css';
 import { createScene } from './scene.js';
-import { CITIES } from '../data/cities.js';
 import {
   AUTH_ENABLED, GOOGLE_ENABLED, initAuth, currentUser, signUp, signInWithPassword, signInWithGoogle,
   sendPasswordReset, resendConfirmation, signOut, authErrorText,
@@ -16,9 +15,19 @@ const NEXT = `./${nextParam.startsWith('#') ? nextParam : ''}`;
 $('skip').href = NEXT;
 
 // ---------- Escena ----------
+// Región del usuario a partir de su zona horaria (sin pedir ubicación)
+const userFocus = (() => {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  const lng = Math.max(-170, Math.min(170, (-new Date().getTimezoneOffset() / 60) * 15));
+  const lat = /^America\/(Argentina|Santiago|Montevideo|Sao_Paulo|Asuncion|La_Paz|Lima)/.test(tz) ? -18
+    : /^(America\/(Bogota|Caracas|Guayaquil|Panama|Costa_Rica|Guatemala|El_Salvador|Tegucigalpa|Managua))/.test(tz) ? 8
+    : /^America/.test(tz) ? 28 : /^Europe/.test(tz) ? 42 : /^Africa/.test(tz) ? 5 : /^Australia/.test(tz) ? -25 : /^Asia/.test(tz) ? 25 : 15;
+  return { lat, lng };
+})();
+
 let scene = null;
 try {
-  scene = createScene($('space'), { reducedMotion: reduced });
+  scene = createScene($('space'), { reducedMotion: reduced, focus: userFocus });
   scene.attachSatLabels($('sat-labels'));
 } catch (e) {
   console.warn('WebGL no disponible', e);
@@ -35,7 +44,7 @@ const BOOT = [
   ['Infrarrojo GOES-16 · nubes', 'ok'],
   ['Modelos ECMWF · GFS · ICON · AIFS', '8/8'],
   ['IA HydroNet-CO por ubicación', 'lista'],
-  ['Pacífico · índice Niño 3.4', 'ok'],
+  ['Océanos · índice Niño 3.4', 'ok'],
 ];
 (async function boot() {
   const box = $('console');
@@ -53,10 +62,29 @@ const BOOT = [
 })();
 
 // ---------- Datos en vivo (Open-Meteo) ----------
-const TICK_CITIES = CITIES.slice(0, 14);
+const TICK_CITIES = [
+  { name: 'Bogotá', dep: 'Colombia', lat: 4.711, lng: -74.072 },
+  { name: 'Ciudad de México', dep: 'México', lat: 19.433, lng: -99.133 },
+  { name: 'Nueva York', dep: 'Estados Unidos', lat: 40.713, lng: -74.006 },
+  { name: 'Miami', dep: 'Estados Unidos', lat: 25.762, lng: -80.192 },
+  { name: 'Lima', dep: 'Perú', lat: -12.046, lng: -77.043 },
+  { name: 'São Paulo', dep: 'Brasil', lat: -23.551, lng: -46.633 },
+  { name: 'Buenos Aires', dep: 'Argentina', lat: -34.604, lng: -58.382 },
+  { name: 'Madrid', dep: 'España', lat: 40.417, lng: -3.704 },
+  { name: 'Londres', dep: 'Reino Unido', lat: 51.507, lng: -0.128 },
+  { name: 'Lagos', dep: 'Nigeria', lat: 6.524, lng: 3.379 },
+  { name: 'Nairobi', dep: 'Kenia', lat: -1.292, lng: 36.822 },
+  { name: 'El Cairo', dep: 'Egipto', lat: 30.044, lng: 31.236 },
+  { name: 'Bombay', dep: 'India', lat: 19.076, lng: 72.878 },
+  { name: 'Singapur', dep: 'Singapur', lat: 1.352, lng: 103.82 },
+  { name: 'Yakarta', dep: 'Indonesia', lat: -6.208, lng: 106.846 },
+  { name: 'Manila', dep: 'Filipinas', lat: 14.6, lng: 120.984 },
+  { name: 'Tokio', dep: 'Japón', lat: 35.676, lng: 139.65 },
+  { name: 'Sídney', dep: 'Australia', lat: -33.869, lng: 151.209 },
+];
 async function loadLive() {
   const lat = TICK_CITIES.map((c) => c.lat.toFixed(3)).join(','), lng = TICK_CITIES.map((c) => c.lng.toFixed(3)).join(',');
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,precipitation,cloud_cover&hourly=precipitation_probability&forecast_hours=6&timezone=America%2FBogota`;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,precipitation,cloud_cover&hourly=precipitation_probability&forecast_hours=6&timezone=auto`;
   const r = await fetch(url); if (!r.ok) throw new Error(r.status);
   const arr = [].concat(await r.json());
   return TICK_CITIES.map((c, i) => {

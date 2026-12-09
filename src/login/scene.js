@@ -1,5 +1,5 @@
 // Escena 3D de la página de ingreso: Tierra con terminador día/noche real, nubes vivas,
-// atmósfera, retícula holográfica, Colombia resaltada, celdas de lluvia y satélites en órbita.
+// atmósfera, retícula holográfica, celdas de lluvia en ciudades del mundo y satélites en órbita.
 import * as THREE from 'three';
 import { feature } from 'topojson-client';
 
@@ -47,7 +47,7 @@ float snoise(vec3 v){
 float fbm(vec3 p){ float a=0.5, s=0.0; for(int i=0;i<5;i++){ s+=a*snoise(p); p*=2.03; a*=0.5; } return s; }
 `;
 
-export function createScene(canvas, { reducedMotion = false } = {}) {
+export function createScene(canvas, { reducedMotion = false, focus = { lat: 10, lng: -74 } } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -177,21 +177,6 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
   atmo.scale.setScalar(1.16);
   scene.add(atmo);
 
-  // ---------- Colombia ----------
-  const colombia = new THREE.Group();
-  earth.add(colombia);
-  fetch(`${BASE}countries-50m.json`).then((r) => r.json()).then((topo) => {
-    const co = feature(topo, topo.objects.countries).features.find((f) => f.id === '170');
-    if (!co) return;
-    const pts = [];
-    const polys = co.geometry.type === 'Polygon' ? [co.geometry.coordinates] : co.geometry.coordinates;
-    for (const poly of polys) for (const ring of poly) for (let i = 0; i < ring.length - 1; i++) {
-      pts.push(ll2v(ring[i][1], ring[i][0], 1.004), ll2v(ring[i + 1][1], ring[i + 1][0], 1.004));
-    }
-    const g = new THREE.BufferGeometry().setFromPoints(pts);
-    colombia.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x8fd0ff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending })));
-  }).catch(() => {});
-
   // Celdas de lluvia (anillos que pulsan + haz vertical) en ciudades
   const cells = new THREE.Group();
   earth.add(cells);
@@ -211,7 +196,7 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
       glow.position.copy(p); glow.lookAt(p.clone().multiplyScalar(2)); glow.scale.setScalar(0.02 + 0.035 * k);
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 48), new THREE.MeshBasicMaterial({ color: 0x66b3ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
       ring.position.copy(p); ring.lookAt(p.clone().multiplyScalar(2));
-      const h = 0.04 + 0.16 * k;
+      const h = 0.02 + 0.07 * k;
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, h, 6, 1, true), new THREE.MeshBasicMaterial({ color: 0x7fc4ff, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
       beam.position.copy(n.clone().multiplyScalar(1.005 + h / 2)); beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
       cells.add(glow, ring, beam);
@@ -238,10 +223,11 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
 
   // ---------- Interacción ----------
   const SPIN = reducedMotion ? 0 : 0.012;
-  const state = { rotY: 0, rotX: 0.12, velY: SPIN, dragging: false, lastX: 0, lastY: 0, mx: 0, my: 0, intro: 0, dive: null, offsetX: 0.95 };
-  // Colombia al frente al terminar la intro
-  const coYaw = -(-74 + 90) * DEG; // giro para dejar lng=-74 mirando a la cámara
-  state.rotY = coYaw - 0.15; // quedará un poco al este para que Colombia cruce lentamente
+  const focusTilt = Math.max(-0.5, Math.min(0.6, focus.lat * DEG));
+  const state = { rotY: 0, rotX: focusTilt, velY: SPIN, dragging: false, lastX: 0, lastY: 0, mx: 0, my: 0, intro: 0, dive: null, offsetX: 0.95 };
+  // la región del usuario queda al frente al terminar la intro
+  const coYaw = -(focus.lng + 90) * DEG; // giro que deja esa longitud mirando a la cámara
+  state.rotY = coYaw - 0.15;
   let introSpin = 1.4;
 
   canvas.addEventListener('pointerdown', (e) => { state.dragging = true; state.lastX = e.clientX; state.lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
@@ -282,10 +268,10 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
       state.rotY += state.velY * dt;
     }
     const introRot = -introSpin * (1 - k);
-    // inmersión final hacia Colombia
+    // inmersión final hacia la región del usuario
     if (state.dive) {
       const d = Math.min(1, (performance.now() - state.dive.t0) / 1800), e = d * d * (3 - 2 * d);
-      state.rotY += (coYaw - state.rotY) * 0.08; state.rotX += (0.08 - state.rotX) * 0.08;
+      state.rotY += (coYaw - state.rotY) * 0.08; state.rotX += (focusTilt - state.rotX) * 0.08;
       dist = base - (base - 1.2) * e; state.offsetX *= 0.9; state.offsetY *= 0.9;
       if (d >= 1 && !state.dive.done) { state.dive.done = true; state.dive.resolve(); }
     }
