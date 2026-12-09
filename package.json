@@ -1,10 +1,10 @@
 {
   "name": "deepr-forecast",
   "version": "1.0.0",
-  "description": "Plataforma de predicción de lluvia para Colombia con IA",
+  "description": "Plataforma de predicci\u00f3n de lluvia para Colombia con IA",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "node scripts/copy-templates.mjs && vite build",
     "preview": "vite preview"
   },
   "repository": {
