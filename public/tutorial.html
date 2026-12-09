@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Tutorial · Deepr Forecast</title>
+<meta name="description" content="Aprende a usar Deepr Forecast en 5 minutos: pronóstico de lluvia con IA, globo 3D, qué sembrar, análisis de suelo y ríos, ganadería, asistente con IA y alertas por correo." />
+<meta property="og:title" content="Tutorial · Deepr Forecast" />
+<meta property="og:description" content="Pronóstico de lluvia con IA y análisis de suelo, ríos, cultivos y ganado de tu finca." />
+<meta property="og:image" content="https://forecast.deeprvoice.com/tutorial/poster.jpg" />
+<meta property="og:type" content="video.other" />
+<meta property="og:video" content="https://forecast.deeprvoice.com/tutorial/deepr-forecast-tutorial.mp4" />
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(ellipse at 20% 0%, #0d2142 0%, #050b16 60%); color: #d9e3f2; font: 15px/1.6 Inter, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; min-height: 100vh; }
+  header { border-bottom: 1px solid #1c2a40; padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  header a.brand { color: #fff; text-decoration: none; font-weight: 700; letter-spacing: 2px; font-size: 14px; }
+  header a.brand span { color: #66b3ff; }
+  header .go { color: #fff; background: #2f7fd8; text-decoration: none; padding: 8px 14px; border-radius: 10px; font-weight: 600; font-size: 13px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 28px 20px 56px; }
+  .eyebrow { color: #66b3ff; font-size: 12px; font-weight: 800; letter-spacing: 2.5px; }
+  h1 { color: #fff; font-size: clamp(26px, 4vw, 40px); line-height: 1.15; margin: 6px 0 8px; letter-spacing: -0.5px; }
+  .lead { color: #a9bad3; max-width: 760px; margin: 0 0 22px; font-size: 16px; }
+  .wrap { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+  video { width: 100%; border-radius: 16px; border: 1px solid #22385a; background: #000; box-shadow: 0 20px 60px rgba(0,0,0,0.5); display: block; aspect-ratio: 16 / 9; }
+  .chapters { background: rgba(10, 22, 40, 0.8); border: 1px solid #1f3352; border-radius: 16px; padding: 10px; }
+  .chapters h2 { color: #fff; font-size: 14px; margin: 6px 8px 8px; letter-spacing: 0.5px; }
+  .chapters button { display: grid; grid-template-columns: 44px 1fr; gap: 8px; width: 100%; text-align: left; background: none; border: 0; color: #c9d7ec; padding: 9px 8px; border-radius: 10px; cursor: pointer; font: inherit; font-size: 14px; }
+  .chapters button:hover, .chapters button.on { background: rgba(102, 179, 255, 0.12); color: #fff; }
+  .chapters button small { color: #66b3ff; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; padding-top: 2px; }
+  .chapters button b { display: block; font-weight: 600; }
+  .chapters button span span { display: block; color: #8195b3; font-size: 12.5px; line-height: 1.4; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  .actions a { text-decoration: none; padding: 10px 16px; border-radius: 10px; font-weight: 600; font-size: 14px; border: 1px solid #2a4570; color: #d9e3f2; }
+  .actions a.primary { background: #2f7fd8; border-color: #2f7fd8; color: #fff; }
+  footer { border-top: 1px solid #1c2a40; padding: 18px 24px; text-align: center; font-size: 12.5px; color: #7d8da6; }
+  footer a { color: #66b3ff; }
+  @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } }
+</style></head>
+<body>
+<header><a class="brand" href="/">DEEPR <span>FORECAST</span></a><a class="go" href="/">Abrir Deepr Forecast →</a></header>
+<main>
+  <span class="eyebrow">TUTORIAL · 5 MINUTOS</span>
+  <h1>Aprende a usar Deepr Forecast</h1>
+  <p class="lead">Pronóstico de lluvia con inteligencia artificial y análisis del suelo, el subsuelo, los ríos y la atmósfera de tu finca. Mira el recorrido completo o salta al capítulo que te interesa.</p>
+  <div class="wrap">
+    <div>
+      <video id="v" controls preload="metadata" playsinline poster="/tutorial/poster.jpg">
+        <source src="/tutorial/deepr-forecast-tutorial.mp4" type="video/mp4" />
+      </video>
+      <div class="actions">
+        <a class="primary" href="/">Probar ahora</a>
+        <a href="/tutorial/deepr-forecast-tutorial.mp4" download>Descargar el video (MP4)</a>
+        <a href="#" id="share">Compartir</a>
+      </div>
+    </div>
+    <nav class="chapters" id="ch"><h2>Capítulos</h2></nav>
+  </div>
+</main>
+<footer>Deepr Forecast · Un producto de <a href="https://deeprvoice.com">Deepr Labs</a> · <a href="/privacidad.html">Privacidad</a> · <a href="/terminos.html">Términos</a> · <a href="mailto:support@deeprvoice.com">support@deeprvoice.com</a></footer>
+<script>
+  const CH = [
+    [0, 'Bienvenida', 'Qué es Deepr Forecast'],
+    [8, 'Ingreso', 'Correo o cuenta de Google'],
+    [28, 'Pronóstico de lluvia', 'Buscar un lugar, la próxima lluvia con IA, gráficas'],
+    [84, 'El globo 3D', 'Columnas de lluvia, línea de tiempo, satélites NASA'],
+    [106, 'Agricultura', 'Qué sembrar, mejores meses, próximos 3 meses'],
+    [132.5, 'Análisis del lugar', 'Ríos, terreno, suelo y subsuelo'],
+    [189, 'Ganadería', 'Trashumancia, estrés por calor, pastos'],
+    [209.5, 'Asistente con IA', 'Pregúntale sobre tu finca'],
+    [245.5, 'Lugares y alertas', 'Mis lugares, perfil y alertas por correo'],
+  ];
+  const v = document.getElementById('v'), nav = document.getElementById('ch');
+  const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  CH.forEach(([t, title, sub]) => {
+    const b = document.createElement('button');
+    b.innerHTML = `<small>${mmss(t)}</small><span><b>${title}</b><span>${sub}</span></span>`;
+    b.onclick = () => { v.currentTime = t; v.play(); };
+    nav.appendChild(b);
+  });
+  v.addEventListener('timeupdate', () => {
+    let k = 0; CH.forEach(([t], i) => { if (v.currentTime >= t) k = i; });
+    nav.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === k));
+  });
+  document.getElementById('share').onclick = async (e) => {
+    e.preventDefault();
+    const data = { title: 'Tutorial · Deepr Forecast', text: 'Aprende a usar Deepr Forecast: lluvia, suelo, ríos, cultivos y ganado con IA.', url: location.href };
+    if (navigator.share) { try { await navigator.share(data); } catch { /* cancelado */ } }
+    else { await navigator.clipboard.writeText(location.href); e.target.textContent = '¡Enlace copiado!'; }
+  };
+</script>
+</body></html>

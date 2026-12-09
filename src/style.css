@@ -74,6 +74,7 @@ body { background: radial-gradient(ellipse at 20% 0%, #0b1a33 0%, var(--bg) 60%)
 .search-results small { color: var(--ink-2); }
 .top-right { margin-left: auto; display: flex; align-items: center; gap: 16px; }
 .btn { background: rgba(255,255,255,0.06); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; cursor: pointer; font-size: 12px; }
+a.btn { color: inherit; text-decoration: none; display: inline-flex; align-items: center; }
 .btn:hover { border-color: var(--line-strong); background: rgba(102,179,255,0.12); }
 .btn.icon { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border-radius: 50%; }
 .live { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); }
