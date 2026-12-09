@@ -69,7 +69,9 @@ def main(argv=None):
     except Exception as e:  # noqa: BLE001
         print("ONI no disponible:", e)
     try:
-        wk = parse_weekly(get(WEEKLY_URL))
+        raw = get(WEEKLY_URL)
+        print("Semanal (últimas líneas):", *raw.strip().splitlines()[-3:], sep="\n  ")
+        wk = parse_weekly(raw)
         if wk:
             out["weekly"] = {**wk[-1], "recent": wk[-8:]}
     except Exception as e:  # noqa: BLE001
@@ -86,6 +88,7 @@ def main(argv=None):
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
     print(json.dumps({k: out[k] for k in ("phase", "strength", "anom")}, ensure_ascii=False))
+    print("ONI:", out.get("oni", {}).get("recent"))
     return 0
 
 
