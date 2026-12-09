@@ -51,7 +51,7 @@ def parse_weekly(txt: str):
 def classify(a: float):
     phase = "nino" if a >= 0.5 else "nina" if a <= -0.5 else "neutral"
     x = abs(a)
-    strength = None if phase == "neutral" else ("débil" if x < 1.0 else "moderado" if x < 1.5 else "fuerte")
+    strength = None if phase == "neutral" else ("débil" if x < 1.0 else "moderado" if x < 1.5 else "fuerte" if x < 2.0 else "muy fuerte")
     return phase, strength
 
 
