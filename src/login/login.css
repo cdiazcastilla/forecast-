@@ -38,11 +38,11 @@ a { color: inherit; }
 .lg-skip:hover { border-color: var(--accent); box-shadow: 0 0 18px rgba(102,179,255,.25); }
 
 /* Héroe + tarjeta */
-.lg-main { position: fixed; inset: 0; display: flex; align-items: center; padding: 90px 0 60px 7vw; pointer-events: none; z-index: 4; }
-.lg-hero { width: min(440px, 88vw); pointer-events: auto; }
+.lg-main { position: fixed; inset: 0; display: flex; padding: 96px 0 40px 7vw; pointer-events: none; z-index: 4; overflow-y: auto; }
+.lg-hero { width: min(440px, 88vw); pointer-events: auto; margin: auto 0; } /* centra si cabe; si no, desplaza */
 .lg-eyebrow { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 10.5px; letter-spacing: 2.5px; color: var(--accent); animation: lg-up .8s .4s both; }
 .lg-eyebrow span { width: 26px; height: 1px; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
-.lg-hero h1 { font-size: clamp(30px, 3.4vw, 46px); line-height: 1.08; letter-spacing: -1px; margin: 14px 0 12px; font-weight: 700; animation: lg-up .9s .55s both; }
+.lg-hero h1 { font-size: clamp(26px, min(3.3vw, 5.4vh), 46px); line-height: 1.08; letter-spacing: -1px; margin: 14px 0 12px; font-weight: 700; animation: lg-up .9s .55s both; }
 .lg-hero h1 em { font-style: normal; background: linear-gradient(90deg, #8fd0ff, #66b3ff 40%, #a48cff); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .lg-sub { font-size: 14px; line-height: 1.6; color: var(--ink-2); margin: 0 0 26px; animation: lg-up .9s .7s both; }
 @keyframes lg-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
@@ -150,6 +150,32 @@ a { color: inherit; }
 .lg-flash.on { opacity: 1; }
 body.diving .lg-main, body.diving .lg-console, body.diving .lg-ticker, body.diving .lg-top, body.diving #sat-labels { opacity: 0; transition: opacity .6s; }
 
+/* Pantallas bajas (portátiles, navegador con barras) */
+@media (max-height: 880px) and (min-width: 901px) {
+  .lg-console { display: none; }
+}
+@media (max-height: 760px) and (min-width: 901px) {
+  .lg-top { padding: 16px 36px; }
+  .lg-frame { inset: 10px; }
+  .lg-main { padding-top: 76px; padding-bottom: 20px; }
+  .lg-hero h1 { margin: 8px 0 8px; }
+  .lg-sub { font-size: 13px; margin-bottom: 14px; }
+  .lg-card { padding: 16px 18px 14px; }
+  .lg-tabs { margin-bottom: 12px; }
+  .lg-field { margin-bottom: 8px; }
+  .lg-field input { padding: 17px 14px 6px; }
+  .lg-field span { top: 12px; }
+  .lg-btn { padding: 11px 14px; }
+  .lg-or { margin: 9px 0; }
+  .lg-links { margin-top: 10px; }
+  .lg-ticker { bottom: 22px; right: 30px; }
+}
+@media (max-height: 640px) and (min-width: 901px) {
+  .lg-sub { display: none; }
+  .lg-eyebrow { display: none; }
+  .lg-main { padding-top: 70px; }
+  .lg-hero h1 { margin-bottom: 16px; }
+}
 @media (max-width: 900px) {
   html, body { overflow: auto; }
   .lg-top { padding: 18px 20px; }
