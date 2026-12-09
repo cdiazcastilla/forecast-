@@ -64,13 +64,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # La configuración pública de Supabase está en .env.production
       - run: npm run build
-        env:
-          # Claves públicas de Supabase (Settings → Variables → Actions → Variables).
-          # La "anon/publishable key" es pública por diseño: la seguridad la dan las políticas RLS.
-          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
-          VITE_AUTH_GOOGLE: ${{ vars.AUTH_GOOGLE }}
       - name: Incluir datos del backend en el sitio
         run: |
           if [ -d dist-data ]; then mkdir -p dist/data && cp -r dist-data/. dist/data/; fi

@@ -29,11 +29,9 @@ guarda los lugares en el navegador y los sube a la cuenta al iniciar sesión.
 5. **Correo** (recomendado): Auth → SMTP Settings con un proveedor propio (p. ej. Resend) y remitente
    `no-reply@deeprvoice.com`. El correo de prueba de Supabase sólo permite unos pocos envíos por hora.
    Opcional: traducir las plantillas en Auth → Email Templates (Magic Link).
-6. **Conectar la web**: en GitHub → repo → Settings → Secrets and variables → Actions → pestaña **Variables**:
-   - `SUPABASE_URL` = Project URL (Settings → API)
-   - `SUPABASE_ANON_KEY` = anon / publishable key (¡nunca la `service_role`!)
-   - `AUTH_GOOGLE` = `1` sólo si activaste Google
-   Luego relanzar el despliegue.
+6. **Conectar la web**: la Project URL y la clave *publishable* (`sb_publishable_...`) van en
+   `.env.production` (son públicas). La clave secreta (`sb_secret_...`) **nunca** va en el repo ni en la web;
+   sólo en GitHub → Settings → Secrets, para el backend de alertas.
 
 ## Desarrollo local
 
