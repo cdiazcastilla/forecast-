@@ -39,4 +39,4 @@ jobs:
       - name: Publicar la función «asistente»
         if: steps.check.outputs.ok == 'true'
         # la función verifica la sesión del usuario ella misma (compatible con las nuevas claves de Supabase)
-        run: supabase functions deploy asistente --project-ref "$PROJECT_REF" --no-verify-jwt --yes --debug 2>&1 | grep -vi "token\|authorization" ; exit ${PIPESTATUS[0]}
+        run: supabase functions deploy asistente --project-ref "$PROJECT_REF" --no-verify-jwt --yes --debug 2>&1 | grep -vi "authorization:" ; exit ${PIPESTATUS[0]}
