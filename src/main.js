@@ -2,6 +2,7 @@ import './style.css';
 import { createGlobe } from './ui/globe.js';
 import { hourlyChart, dailyChart, modelsChart, tempChart } from './ui/charts.js';
 import { CITIES, defaultCity } from './data/cities.js';
+import { setWaitHandler } from './data/om.js';
 import { fetchOverview, fetchGrid, fetchClimate, fetchSeasonal, geocode, reverseGeocode, setTzOffset, getTzOffset, guessTzOffset, localNow, localKey, MODEL_LABELS } from './data/api.js';
 import { computeOutlook, ensoText } from './data/seasonal.js';
 import { AUTH_ENABLED, GOOGLE_ENABLED, initAuth, onAuthChange, currentUser, signInWithGoogle, signOut, signUp, signInWithPassword, sendPasswordReset, updatePassword, resendConfirmation, authErrorText, authLinkResult, listPlaces, savePlace, deletePlace, findPlace, getProfile, updateName, renamePlace, deleteAccount, listAlerts, saveAlert, ALERT_KINDS } from './data/auth.js';
@@ -96,9 +97,37 @@ worker.onmessage = (e) => {
   const m = e.data;
   if (m.id !== state.reqId) return;
   if (m.type === 'progress') { $('progress-bar').style.width = `${Math.round(m.p * 100)}%`; $('progress-msg').textContent = m.msg; }
-  else if (m.type === 'result') { state.result = m.result; renderAI(); }
-  else if (m.type === 'error') { $('progress-msg').textContent = `Error: ${m.error}`; setLive('err', 'Error de datos'); toast('No se pudo obtener el pronóstico. Reintenta en un momento.'); }
+  else if (m.type === 'wait') { $('progress-msg').textContent = WAIT_MSG; }
+  else if (m.type === 'result') { state.result = m.result; renderAI(); logSkill(m.result); }
+  else if (m.type === 'error') {
+    const busy = /demasiadas consultas/i.test(m.error);
+    $('progress-msg').textContent = busy ? m.error : 'No se pudo calcular el pronóstico. Reintenta en un momento.';
+    setLive('err', busy ? 'Servicio ocupado' : 'Error de datos');
+    toast(busy ? m.error : 'No se pudo obtener el pronóstico. Reintenta en un momento.');
+  }
 };
+
+// Si el servicio de datos pide esperar, se reintenta solo; aquí sólo se avisa (una vez por espera).
+const WAIT_MSG = 'Hay muchas consultas en este momento. Reintentando en 1 minuto…';
+let lastWaitToast = 0;
+setWaitHandler(() => { if (Date.now() - lastWaitToast > 50000) { lastWaitToast = Date.now(); toast(WAIT_MSG); } });
+
+// Precisión de cada modelo en este punto: SOLO uso interno (consola), nunca en la interfaz.
+// Se activa una vez con ?debug=1 en la dirección (y se apaga con ?debug=0).
+{
+  const q = new URLSearchParams(location.search).get('debug');
+  try { if (q === '1') localStorage.setItem('deepr.debug', '1'); else if (q === '0') localStorage.removeItem('deepr.debug'); } catch { /* nada */ }
+}
+function logSkill(r) {
+  let on = false; try { on = localStorage.getItem('deepr.debug') === '1'; } catch { /* nada */ }
+  const sk = r?.model?.skill; if (!on || !sk) return;
+  const row = (name, m) => ({ modelo: name, 'error diario (mm)': +m.daily.toFixed(2), 'error horario (mm)': m.mae != null ? +m.mae.toFixed(3) : null, 'acierto lluvia (CSI)': m.csi != null ? +m.csi.toFixed(2) : null, ...(m.brier != null ? { brier: +m.brier.toFixed(3) } : {}) });
+  const rows = [row('IA Deepr', sk.ai), row('Consenso', sk.consensus), ...Object.entries(sk.models).map(([id, m]) => row(MODEL_LABELS[id] || id, m))]
+    .sort((a, b) => a['error diario (mm)'] - b['error diario (mm)']);
+  window.__deeprSkill = { lugar: state.loc?.name, prueba: `${sk.testStart} → ${sk.testEnd}`, horas: sk.nTest, verdad: r.model.truthSource, mezcla: sk.blend, ranking: rows };
+  console.info(`[Deepr] Precisión por modelo en ${state.loc?.name} (${sk.testStart} → ${sk.testEnd}, ${sk.nTest} h, verdad: ${r.model.truthSource}). Menor error = mejor.`);
+  console.table(rows);
+}
 
 // ---------- carga de ubicación ----------
 async function selectLocation(loc, { fly = true } = {}) {

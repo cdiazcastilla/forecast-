@@ -3,6 +3,8 @@
 // Calcula: pendiente, forma del terreno (vega, planicie, ladera, loma), altura sobre el punto más bajo
 // del entorno (aprox. altura sobre el cauce, «HAND»), exposición a inundación y la loma segura más cercana.
 
+import { omFetch, lsGet, lsSet } from './om.js';
+
 const ELEV = 'https://api.open-meteo.com/v1/elevation';
 const M_PER_DEG = 111320;
 
@@ -11,7 +13,7 @@ async function elevations(points) {
   for (let i = 0; i < points.length; i += 100) {
     const c = points.slice(i, i + 100);
     const url = `${ELEV}?latitude=${c.map((p) => p.lat.toFixed(5)).join(',')}&longitude=${c.map((p) => p.lng.toFixed(5)).join(',')}`;
-    const r = await fetch(url).then((x) => (x.ok ? x.json() : Promise.reject(new Error(`HTTP ${x.status}`))));
+    const r = await omFetch(url);
     if (!Array.isArray(r.elevation)) throw new Error('sin elevación');
     out.push(...r.elevation);
   }
@@ -37,7 +39,10 @@ export async function analyzeTerrain(lat, lng) {
   for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) block.push({ ...off(lat, lng, i * S, j * S), i, j });
   const r1 = ring(lat, lng, 1000, 12), r2 = ring(lat, lng, 2500, 16), r5 = ring(lat, lng, 5000, 20);
   const all = [...block, ...r1, ...r2, ...r5];
-  const z = await elevations(all);
+  // el relieve no cambia: las elevaciones se guardan en el navegador (90 días)
+  const lsKey = `deepr.elev.v1.${key}`;
+  let z = lsGet(lsKey, 90 * 86400e3);
+  if (!Array.isArray(z) || z.length !== all.length) { z = await elevations(all); lsSet(lsKey, z); }
   const bz = z.slice(0, 49), z1 = z.slice(49, 61), z2 = z.slice(61, 77), z5 = z.slice(77, 97);
   const at = (i, j) => bz[(j + 3) * 7 + (i + 3)];
   const elev = at(0, 0);

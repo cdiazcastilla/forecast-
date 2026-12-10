@@ -6,13 +6,10 @@
 // aguacero local no salen aquí (para eso se usa la lluvia pronosticada).
 
 const FLOOD = 'https://flood-api.open-meteo.com/v1/flood';
+import { omFetch } from './om.js';
+
 const qs = (o) => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(Array.isArray(v) ? v.join(',') : v)}`).join('&');
-async function get(url) {
-  const r = await fetch(url);
-  const b = await r.json().catch(() => null);
-  if (!r.ok || !b || b.error) throw new Error(b?.reason || `HTTP ${r.status}`);
-  return b;
-}
+async function get(url) { return omFetch(url); }
 
 const LS = 'deepr.river.v1.';
 function cached(key, ttlMs) {

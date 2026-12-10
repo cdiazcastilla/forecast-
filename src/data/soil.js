@@ -10,15 +10,12 @@
 const SG = 'https://rest.isric.org/soilgrids/v2.0';
 const OM = 'https://api.open-meteo.com/v1/forecast';
 const OM_ARCHIVE = 'https://archive-api.open-meteo.com/v1/archive';
+import { omFetch, lsGet, lsSet } from './om.js';
+
 const qs = (o) => Object.entries(o).map(([k, v]) => (Array.isArray(v) && k.endsWith('[]')
   ? v.map((x) => `${k.slice(0, -2)}=${encodeURIComponent(x)}`).join('&')
   : `${k}=${encodeURIComponent(Array.isArray(v) ? v.join(',') : v)}`)).join('&');
-async function get(url) {
-  const r = await fetch(url);
-  const b = await r.json().catch(() => null);
-  if (!r.ok || !b || b.error) throw new Error(b?.reason || b?.detail || `HTTP ${r.status}`);
-  return b;
-}
+async function get(url) { return omFetch(url); }
 
 const LS = 'deepr.soil.v1.';
 const cached = (k) => { try { return JSON.parse(localStorage.getItem(LS + k)); } catch { return null; } };
@@ -157,6 +154,15 @@ export async function fetchSoilWater(lat, lng) {
 
 /** Agua en el subsuelo (28–100 y 100–255 cm) la última semana disponible frente a la misma época de 8 años previos. */
 export async function fetchDeepWater(lat, lng) {
+  // 9 consultas al reanálisis: el resultado vale para todo el día
+  const lsKey = `deepr.deep.v1.${lat.toFixed(3)},${lng.toFixed(3)},${new Date().toISOString().slice(0, 10)}`;
+  const hit = lsGet(lsKey, 86400e3);
+  if (hit) return hit;
+  const out = await deepWaterFromApi(lat, lng);
+  lsSet(lsKey, out);
+  return out;
+}
+async function deepWaterFromApi(lat, lng) {
   const day = (n) => new Date(Date.now() - n * 86400e3);
   const end = day(6), start = day(13); // ERA5-Land llega con ~5 días de retraso
   const win = (y) => {

@@ -150,17 +150,17 @@ async function loadImergTruth(dataBase, lat, lng) {
 /** Entrena el modelo para un punto. onProgress(step, msg) informa a la UI. */
 export async function trainLocationModel(lat, lng, onProgress = () => {}, dataBase = null) {
   const now = new Date();
-  onProgress(0.05, 'Buscando lluvia observada por satélite NASA (IMERG) para este punto…');
+  onProgress(0.05, 'Buscando la lluvia real de este punto…');
   const imerg = await loadImergTruth(dataBase, lat, lng);
   const truthSource = imerg ? 'imerg' : 'era5';
   // ERA5 llega con ~5 días de retraso; IMERG Late con ~14 horas
   const end = imerg ? imerg.end : isoDate(new Date(now.getTime() - 6 * 86400e3));
   const start = imerg ? imerg.start : isoDate(new Date(now.getTime() - 96 * 86400e3));
 
-  onProgress(0.1, 'Descargando 90 días de pronósticos históricos de 8 modelos globales…');
+  onProgress(0.1, 'Descargando el historial de pronósticos…');
   const [hist, era] = await Promise.all([
     fetchHistoricalForecasts(lat, lng, start, end),
-    imerg ? null : (async () => { const r = await fetchReanalysis(lat, lng, start, end); onProgress(0.3, 'Reanálisis ERA5 recibido…'); return r; })(),
+    imerg ? null : (async () => { const r = await fetchReanalysis(lat, lng, start, end); onProgress(0.3, 'Historial de lluvia recibido…'); return r; })(),
   ]);
   const series = splitModels(hist.data, hist.models);
   const modelIds = series.models.map((m) => m.id);
@@ -169,13 +169,13 @@ export async function trainLocationModel(lat, lng, onProgress = () => {}, dataBa
   let truth;
   if (imerg) {
     truth = imerg.truth;
-    onProgress(0.3, `Verdad: ${truth.size.toLocaleString('es-CO')} horas de lluvia satelital NASA IMERG…`);
+    onProgress(0.3, `${truth.size.toLocaleString('es-CO')} horas de lluvia real analizadas…`);
   } else {
     truth = new Map();
     era.hourly.time.forEach((t, i) => { if (era.hourly.precipitation[i] !== null) truth.set(t, era.hourly.precipitation[i]); });
   }
 
-  onProgress(0.4, 'Ingeniería de variables (consenso, CAPE, humedad, ciclo diurno)…');
+  onProgress(0.4, 'Preparando los datos…');
   const { rows, filled } = buildFeatures(series, modelIds);
   const X = [], Y = [], T = [], raw = [];
   series.time.forEach((t, i) => {
@@ -192,12 +192,12 @@ export async function trainLocationModel(lat, lng, onProgress = () => {}, dataBa
   const clfParams = { loss: 'logistic', nEstimators: 400, learningRate: 0.05, maxDepth: 4, minChildWeight: 2, lambda: 2, subsample: 0.8, colsample: 0.7 };
   const regParams = { loss: 'squared', nEstimators: 400, learningRate: 0.05, maxDepth: 3, minChildWeight: 4, lambda: 3, subsample: 0.8, colsample: 0.7 };
 
-  onProgress(0.5, 'Entrenando clasificador de ocurrencia (Gradient Boosting)…');
+  onProgress(0.5, 'Entrenando la IA: ¿lloverá?…');
   await tick();
   const clfBT = new GBM(clfParams).fit(X.slice(0, valCut), yb.slice(0, valCut), { Xval: X.slice(valCut, cut), yval: yb.slice(valCut, cut) });
   const wetIdx = (a, b) => { const r = []; for (let i = a; i < b; i++) if (Y[i] >= RAIN) r.push(i); return r; };
   const wTr = wetIdx(0, valCut), wVa = wetIdx(valCut, cut);
-  onProgress(0.6, 'Entrenando regresor de intensidad (mm si llueve)…');
+  onProgress(0.6, 'Entrenando la IA: ¿cuánto lloverá?…');
   await tick();
   const regBT = wTr.length > 30
     ? new GBM(regParams).fit(wTr.map((i) => X[i]), wTr.map((i) => Math.log1p(Y[i])), wVa.length > 10 ? { Xval: wVa.map((i) => X[i]), yval: wVa.map((i) => Math.log1p(Y[i])) } : {})
@@ -240,7 +240,7 @@ export async function trainLocationModel(lat, lng, onProgress = () => {}, dataBa
   skill.blend = blend;
 
   // --- Modelo final con todos los datos ---
-  onProgress(0.75, 'Re-entrenando con todo el histórico…');
+  onProgress(0.75, 'Afinando el modelo…');
   await tick();
   const nClf = Math.max(40, clfBT.bestIteration);
   const clf = new GBM({ ...clfParams, nEstimators: Math.round(nClf * 1.1) }).fit(X, yb);
@@ -265,7 +265,7 @@ export async function trainLocationModel(lat, lng, onProgress = () => {}, dataBa
 
 /** Aplica el modelo a los pronósticos actuales y fusiona con ensambles. */
 export async function predict(lat, lng, model, onProgress = () => {}) {
-  onProgress(0.85, 'Descargando pronósticos en vivo y ensambles (120+ miembros)…');
+  onProgress(0.85, 'Calculando el pronóstico…');
   const [mm, ens] = await Promise.all([
     fetchMultiModelForecast(lat, lng),
     fetchEnsemble(lat, lng).catch(() => null),

@@ -83,8 +83,10 @@ export async function createGlobe(el, { onPick, start = { lat: 6, lng: -72 } }) 
     api.onCloudStatus?.(true);
   }, undefined, () => api.onCloudStatus?.(false));
 
-  // Grilla regional de lluvia: ~900 × 900 km alrededor del lugar seleccionado
-  function gridAround(p, half = 4.2, step = 0.6) {
+  // Grilla regional de lluvia: ~900 × 900 km alrededor del lugar seleccionado.
+  // Paso de 0,75° (12 × 12 = 144 puntos): cada punto cuenta como una consulta al servicio de datos.
+  const GRID_STEP = 0.75, BAR = 0.22 * (GRID_STEP / 0.6);
+  function gridAround(p, half = 4.2, step = GRID_STEP) {
     const out = [];
     const lat0 = Math.round(p.lat / step) * step, lng0 = Math.round(p.lng / step) * step;
     const kx = 1 / Math.max(0.35, Math.cos((p.lat * Math.PI) / 180)); // misma distancia en km hacia los polos
@@ -99,7 +101,7 @@ export async function createGlobe(el, { onPick, start = { lat: 6, lng: -72 } }) 
   }
   let grid = []; // se llena con setRegion() al elegir el primer lugar
 
-  let barRadius = 0.22;
+  let barRadius = BAR;
   const state = { clouds: true, mode: 'forecast', cloudsLoaded: false };
 
   const api = {
@@ -181,7 +183,7 @@ export async function createGlobe(el, { onPick, start = { lat: 6, lng: -72 } }) 
       const k = Math.pow(1.3, bucket) / 1.15;
       const size = 0.32 * Math.pow(k, 0.6);
       globe.labelSize(size).labelDotRadius(size * 0.38);
-      barRadius = 0.22 * Math.pow(k, 0.75); // columnas de lluvia más delgadas de cerca
+      barRadius = BAR * Math.pow(k, 0.75); // columnas de lluvia más delgadas de cerca
       globe.pointRadius(() => barRadius);
     }
     api.onAltitude?.(pov.altitude);

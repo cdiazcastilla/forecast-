@@ -2,6 +2,8 @@
 // y NASA GIBS (satélite GOES-East). La lluvia observada por satélite (GPM IMERG) está en imerg.js.
 
 // Cada consulta usa la zona horaria del propio lugar (Open-Meteo la detecta con timezone=auto).
+import { omFetch, lsGet, lsSet } from './om.js';
+
 const TZ = 'auto';
 const OM = 'https://api.open-meteo.com/v1/forecast';
 const OM_HIST = 'https://historical-forecast-api.open-meteo.com/v1/forecast';
@@ -37,14 +39,7 @@ const cache = new Map();
 async function getJSON(url, { ttl = 10 * 60 * 1000, signal } = {}) {
   const hit = cache.get(url);
   if (hit && Date.now() - hit.t < ttl) return hit.v;
-  const res = await fetch(url, { signal });
-  let body;
-  try { body = await res.json(); } catch { body = null; }
-  if (!res.ok || (body && body.error)) {
-    const err = new Error((body && body.reason) || `HTTP ${res.status}`);
-    err.status = res.status;
-    throw err;
-  }
+  const body = await omFetch(url, { signal }); // reintenta solo si el servicio pide esperar
   cache.set(url, { t: Date.now(), v: body });
   return body;
 }
@@ -121,6 +116,15 @@ export function fetchReanalysis(lat, lng, start, end) {
  * Open-Meteo ajusta la temperatura a la altitud real del punto.
  */
 export async function fetchClimate(lat, lng) {
+  // 10 años de clima no cambian: se guarda 60 días en el navegador (es la consulta más pesada)
+  const lsKey = `deepr.clim.v1.${lat.toFixed(3)},${lng.toFixed(3)}`;
+  const hit = lsGet(lsKey, 60 * 86400e3);
+  if (hit) return hit;
+  const out = await climateFromApi(lat, lng);
+  lsSet(lsKey, out);
+  return out;
+}
+async function climateFromApi(lat, lng) {
   const r = await getJSON(`${OM_ARCHIVE}?${qs({
     latitude: lat.toFixed(4), longitude: lng.toFixed(4), timezone: TZ,
     daily: ['temperature_2m_mean', 'temperature_2m_min', 'temperature_2m_max', 'precipitation_sum'], start_date: '2015-01-01', end_date: '2024-12-31',
