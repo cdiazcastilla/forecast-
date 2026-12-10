@@ -46,7 +46,7 @@ export async function renderSiteCard(el, site, { onOpen }) {
   site.river.then((r) => set(0, FARM_RISK[r.farmRisk].name, `río: ${RIVER_LEVELS[r.riverLevel].name.toLowerCase()}`, FARM_RISK[r.farmRisk].cls))
     .catch(() => site.terrain.then((t) => set(0, `Exposición ${EXPOSURE_TEXT[t.floodExposure]}`, 'sin datos del río', ['ok', 'watch', 'warn', 'high'][t.floodExposure])).catch(() => set(0, '—', 'sin datos')));
   site.terrain.then((t) => set(1, t.form.replace(/ \(.*\)/, ''), `${n0(t.elev)} m · pendiente ${n0(t.slope)} %`, t.low ? 'watch' : '')).catch(() => set(1, '—', 'sin datos'));
-  site.soil.then((s) => (s.none ? set(2, '—', 'agua, ciudad o roca') : set(2, s.texture, `pH ${n1(s.ph)} · ${phText(s.ph)}`, s.ph < 5 ? 'watch' : ''))).catch(() => set(2, '—', 'SoilGrids no respondió'));
+  site.soil.then((s) => (s.none ? set(2, '—', 'agua, ciudad o roca') : set(2, s.texture, `pH ${n1(s.ph)} · ${phText(s.ph)}`, s.ph < 5 ? 'watch' : ''))).catch(() => set(2, '—', 'mapa de suelos sin respuesta'));
   site.deep.then((d) => set(3, wetnessText(d.deepRank).replace(' que lo normal', '').replace('normal para la época', 'normal'), '1–2,5 m vs. años previos', d.deepRank < 0.2 ? 'watch' : d.deepRank > 0.85 ? 'watch' : 'ok')).catch(() => set(3, '—', 'sin datos'));
 }
 
@@ -95,7 +95,7 @@ export function createAnalysis({ listPlaces, onGo, onLogin }) {
     <div class="an-q">${QUESTIONS.map(([t, q]) => `<button data-q="${t}">${q}</button>`).join('')}</div>
     <div class="an-tabs">${TABS.map(([t, l]) => `<button data-t="${t}">${l}</button>`).join('')}</div>
     <div class="an-body" id="an-body"></div>
-    <p class="an-foot">Orientativo. Fuentes: relieve Copernicus GLO-90 · ríos GloFAS (Copernicus) · suelo ISRIC SoilGrids 2.0 · humedad y clima ERA5-Land y modelos globales (Open-Meteo). Confirma decisiones importantes con un agrónomo, un veterinario o las autoridades de gestión del riesgo.</p>
+    <p class="an-foot">Orientativo, calculado con modelos globales de clima, ríos, suelo y relieve (<a href="fuentes.html" target="_blank" rel="noopener">fuentes de datos</a>). Confirma decisiones importantes con un agrónomo, un veterinario o las autoridades de gestión del riesgo.</p>
   </div>`;
   document.body.appendChild(root);
   const body = root.querySelector('#an-body');
@@ -192,7 +192,7 @@ export function createAnalysis({ listPlaces, onGo, onLogin }) {
     },
 
     rios(D) {
-      if (!D.river.ok) return `${fail('el caudal del río (GloFAS)', D.river)}${D.T ? `<p class="an-p">Por el relieve, la exposición del terreno a inundación es <b>${EXPOSURE_TEXT[D.T.floodExposure]}</b>.</p>` : ''}`;
+      if (!D.river.ok) return `${fail('el caudal del río', D.river)}${D.T ? `<p class="an-p">Por el relieve, la exposición del terreno a inundación es <b>${EXPOSURE_TEXT[D.T.floodExposure]}</b>.</p>` : ''}`;
       const R = D.river.v, st = R.stats;
       const lv = RIVER_LEVELS[R.riverLevel];
       return `<div class="an-row">
@@ -207,9 +207,9 @@ export function createAnalysis({ listPlaces, onGo, onLogin }) {
         </div></div>
       <div class="rc-scroll">${riverChart(R.days, st)}</div>
       ${R.rainNote ? `<div class="an-alert" data-cls="warn"><b>Lluvia fuerte</b><p>${esc(R.rainNote)}.</p></div>` : ''}
-      ${R.small ? '<div class="an-alert" data-cls="watch"><b>Río pequeño o quebrada</b><p>El modelo GloFAS representa bien los ríos medianos y grandes; para quebradas su señal es débil. En estos casos manda la lluvia fuerte de los próximos días.</p></div>' : ''}
+      ${R.small ? '<div class="an-alert" data-cls="watch"><b>Río pequeño o quebrada</b><p>El modelo hidrológico representa bien los ríos medianos y grandes; para quebradas su señal es débil. En estos casos manda la lluvia fuerte de los próximos días.</p></div>' : ''}
       <div class="sub-head">Ganado y trashumancia</div><div id="an-trans"></div>
-      <p class="an-note">Cómo se calcula: GloFAS (Copernicus) simula el caudal del río más cercano (~5 km) con 50 escenarios a 30 días. Con su historia desde 1984 calculamos las crecientes de 2, 5 y 20 años (distribución de Gumbel). Una creciente de 2 años suele llenar el cauce hasta la orilla; por encima, el río se sale. El riesgo del predio combina eso con el relieve: una vega a pocos metros del cauce se inunda primero.</p>`;
+      <p class="an-note">Cómo se calcula: un modelo hidrológico global simula el caudal del río más cercano (~5 km) con 50 escenarios a 30 días. Con su historia desde 1984 calculamos las crecientes de 2, 5 y 20 años (distribución de Gumbel). Una creciente de 2 años suele llenar el cauce hasta la orilla; por encima, el río se sale. El riesgo del predio combina eso con el relieve: una vega a pocos metros del cauce se inunda primero.</p>`;
     },
 
     terreno(D) {
@@ -233,13 +233,13 @@ export function createAnalysis({ listPlaces, onGo, onLogin }) {
         ${T.low ? '<li data-cls="watch">Tierra baja: abre drenajes, siembra en camellones y evita dejar el ganado de noche en los potreros junto al agua en temporada de lluvias.</li>' : ''}
         ${T.slope < 3 && !T.low ? '<li>Terreno plano y no inundable: apto para mecanizar y para cultivos anuales.</li>' : ''}
       </ul>
-      <p class="an-note">Relieve calculado con 97 puntos del modelo de elevación Copernicus GLO-90 (resolución ~90 m) alrededor del punto: pendiente con la ventana de Horn, posición topográfica y altura sobre el punto más bajo cercano (aproximación del método HAND).</p>`;
+      <p class="an-note">Relieve calculado con 97 puntos de un modelo digital de elevación (resolución ~90 m) alrededor del punto: pendiente con la ventana de Horn, posición topográfica y altura sobre el punto más bajo cercano (aproximación del método HAND).</p>`;
     },
 
     suelo(D) {
       const S = D.S;
       let soilHtml;
-      if (!D.soil.ok) soilHtml = fail('el mapa de suelos (SoilGrids)', D.soil);
+      if (!D.soil.ok) soilHtml = fail('el mapa de suelos', D.soil);
       else if (!S) soilHtml = '<div class="empty">Sin datos de suelo en este punto (agua, zona urbana o roca).</div>';
       else {
         const fert = S.cec == null ? '—' : S.cec < 10 ? 'baja' : S.cec < 25 ? 'media' : 'alta';
@@ -274,14 +274,14 @@ export function createAnalysis({ listPlaces, onGo, onLogin }) {
       const deep = D.deep.ok ? D.deep.v : null;
       const deepHtml = deep ? `<div class="an-big" data-cls="${deep.deepRank < 0.2 || deep.deepRank > 0.85 ? 'watch' : 'ok'}"><small>Agua en el subsuelo (1–2,5 m de profundidad)</small><b>${wetnessText(deep.deepRank)}</b>
           <span>${n0(deep.deep * 100)} % de humedad frente a ${n0(deep.deepNormal * 100)} % normal en esta época (${deep.years} años) · capa 28–100 cm: ${wetnessText(deep.midRank)}</span></div>
-        <p class="an-note">El agua del subsuelo profundo cambia despacio: refleja meses de lluvia. Si está más seca de lo normal, los pozos y aljibes pueden bajar y los cultivos de raíz profunda sufren antes. Los satélites GRACE de la NASA miden el agua subterránea, pero en cuadros de ~300 km: sirven para cuencas enteras, no para una finca. Aquí usamos la capa profunda del reanálisis ERA5-Land (~9 km). Para ubicar un pozo hace falta un estudio hidrogeológico en campo.</p>` : fail('la humedad del subsuelo', D.deep);
+        <p class="an-note">El agua del subsuelo profundo cambia despacio: refleja meses de lluvia. Si está más seca de lo normal, los pozos y aljibes pueden bajar y los cultivos de raíz profunda sufren antes. Lo estimamos con la humedad de la capa profunda del suelo (1–2,5 m) en una cuadrícula de ~9 km, comparada con años anteriores en la misma época. Para ubicar un pozo hace falta un estudio hidrogeológico en campo.</p>` : fail('la humedad del subsuelo', D.deep);
       return `${soilHtml}<div class="sub-head">Humedad del suelo hoy y en las próximas semanas</div>${waterHtml}<div class="sub-head">Subsuelo</div>${deepHtml}
-        <p class="an-note">Suelo: mapa ISRIC SoilGrids 2.0 (250 m), estimado con aprendizaje automático a partir de perfiles de suelo de todo el mundo; puede no reflejar abonos o encalados recientes. Para decidir fertilización, haz un análisis de laboratorio.</p>`;
+        <p class="an-note">Suelo: mapa mundial de suelos (250 m), estimado con aprendizaje automático a partir de perfiles de suelo de todo el mundo; puede no reflejar abonos o encalados recientes. Para decidir fertilización, haz un análisis de laboratorio.</p>`;
     },
 
     cultivos(D) {
       if (!D.crops.length) return '<div class="empty">Cargando el clima del lugar…</div>';
-      const used = ['clima de 10 años (ERA5-Land)', D.T && 'pendiente e inundación', D.S && 'pH y drenaje del suelo'].filter(Boolean).join(', ');
+      const used = ['clima de 10 años', D.T && 'pendiente e inundación', D.S && 'pH y drenaje del suelo'].filter(Boolean).join(', ');
       return `<p class="an-p">Aptitud de cada cultivo (0–95 %) considerando: ${used}. El máximo es 95 % porque ningún lugar garantiza la cosecha: el manejo, las plagas y el mercado siempre pesan.</p>
       <div class="an-list">${D.crops.map((c) => `<div class="an-item" data-lv="${c.level.key}">
         <span class="crop-e">${c.emoji}</span>

@@ -21,7 +21,8 @@ export const MODEL_SETS = [
   ['ecmwf_ifs025', 'gfs_seamless', 'icon_seamless'],
 ];
 
-export const MODEL_LABELS = {
+// Nombres reales: sólo para uso interno (registro de precisión con ?debug=1).
+export const MODEL_NAMES = {
   ecmwf_ifs025: 'ECMWF IFS',
   ecmwf_aifs025_single: 'ECMWF AIFS (IA)',
   gfs_seamless: 'NOAA GFS',
@@ -31,6 +32,8 @@ export const MODEL_LABELS = {
   meteofrance_seamless: 'Météo-France',
   ukmo_seamless: 'UK Met Office',
 };
+// Lo que ve el usuario: etiquetas neutras.
+export const MODEL_LABELS = Object.fromEntries(Object.keys(MODEL_NAMES).map((k, i) => [k, `Modelo ${'ABCDEFGH'[i]}`]));
 
 export const PREDICTOR_VARS = ['precipitation', 'relative_humidity_2m', 'cloud_cover', 'cape'];
 

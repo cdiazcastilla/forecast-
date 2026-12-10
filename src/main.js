@@ -3,7 +3,7 @@ import { createGlobe } from './ui/globe.js';
 import { hourlyChart, dailyChart, modelsChart, tempChart } from './ui/charts.js';
 import { CITIES, defaultCity } from './data/cities.js';
 import { setWaitHandler } from './data/om.js';
-import { fetchOverview, fetchGrid, fetchClimate, fetchSeasonal, geocode, reverseGeocode, setTzOffset, getTzOffset, guessTzOffset, localNow, localKey, MODEL_LABELS } from './data/api.js';
+import { fetchOverview, fetchGrid, fetchClimate, fetchSeasonal, geocode, reverseGeocode, MODEL_NAMES, setTzOffset, getTzOffset, guessTzOffset, localNow, localKey, MODEL_LABELS } from './data/api.js';
 import { computeOutlook, ensoText } from './data/seasonal.js';
 import { AUTH_ENABLED, GOOGLE_ENABLED, initAuth, onAuthChange, currentUser, signInWithGoogle, signOut, signUp, signInWithPassword, sendPasswordReset, updatePassword, resendConfirmation, authErrorText, authLinkResult, listPlaces, savePlace, deletePlace, findPlace, getProfile, updateName, renamePlace, deleteAccount, listAlerts, saveAlert, ALERT_KINDS } from './data/auth.js';
 import { rankCrops, plantingMonths, climateZone, MESES } from './data/crops.js';
@@ -122,7 +122,7 @@ function logSkill(r) {
   let on = false; try { on = localStorage.getItem('deepr.debug') === '1'; } catch { /* nada */ }
   const sk = r?.model?.skill; if (!on || !sk) return;
   const row = (name, m) => ({ modelo: name, 'error diario (mm)': +m.daily.toFixed(2), 'error horario (mm)': m.mae != null ? +m.mae.toFixed(3) : null, 'acierto lluvia (CSI)': m.csi != null ? +m.csi.toFixed(2) : null, ...(m.brier != null ? { brier: +m.brier.toFixed(3) } : {}) });
-  const rows = [row('IA Deepr', sk.ai), row('Consenso', sk.consensus), ...Object.entries(sk.models).map(([id, m]) => row(MODEL_LABELS[id] || id, m))]
+  const rows = [row('IA Deepr', sk.ai), row('Consenso', sk.consensus), ...Object.entries(sk.models).map(([id, m]) => row(MODEL_NAMES[id] || id, m))]
     .sort((a, b) => a['error diario (mm)'] - b['error diario (mm)']);
   window.__deeprSkill = { lugar: state.loc?.name, prueba: `${sk.testStart} → ${sk.testEnd}`, horas: sk.nTest, verdad: r.model.truthSource, mezcla: sk.blend, ranking: rows };
   console.info(`[Deepr] Precisión por modelo en ${state.loc?.name} (${sk.testStart} → ${sk.testEnd}, ${sk.nTest} h, verdad: ${r.model.truthSource}). Menor error = mejor.`);
@@ -309,7 +309,7 @@ function renderAgro(c) {
   const nTop = ranked.filter((x) => x.score >= 75).length;
   $('agro-badge').textContent = nTop ? `${nTop} muy aptos` : `${ranked.filter((x) => x.score >= 55).length} aptos`;
   $('agro-badge').className = 'badge ok';
-  $('agro-note').textContent = `Aptitud 0–95 % según clima de 10 años (ERA5-Land), heladas, calor y regularidad de la lluvia${sv.terrain ? ', pendiente e inundación' : ''}${sv.soil ? ', pH y drenaje del suelo (SoilGrids)' : ''}. No considera plagas, manejo ni mercado: confírmalo con un agrónomo.`;
+  $('agro-note').textContent = `Aptitud 0–95 % según clima de 10 años, heladas, calor y regularidad de la lluvia${sv.terrain ? ', pendiente e inundación' : ''}${sv.soil ? ', pH y drenaje del suelo' : ''}. No considera plagas, manejo ni mercado: confírmalo con un agrónomo.`;
   $('agro-list').innerHTML = list.map((x) => {
     const lv = x.level.key === 'nula' ? 'baja' : x.level.key;
     return `<div class="crop" data-lv="${lv}">
@@ -370,7 +370,7 @@ function renderAI() {
   } else {
     $('ai-badge').textContent = 'consenso de modelos'; $('ai-badge').className = 'badge';
   }
-  $('dock-note').textContent = `IA: ${r.modelIds.map((m) => MODEL_LABELS[m] || m).join(', ')} · ensamble ${r.members} miembros`;
+  $('dock-note').textContent = `IA entrenada con ${r.modelIds.length} modelos · ensamble de ${r.members} escenarios`;
   renderDock();
 }
 
@@ -441,7 +441,7 @@ async function loadImerg() {
   } catch (e) {
     state.imergErr = true;
     renderSatObs();
-    if (state.layer === 'observed') { toast('No se pudo cargar la lluvia satelital de la NASA en este momento.'); setLayer('forecast'); }
+    if (state.layer === 'observed') { toast('No se pudo cargar la lluvia satelital en este momento.'); setLayer('forecast'); }
   }
 }
 // Backend: valores exactos de IMERG Early (0.1°) — última media hora y acumulado 24 h
@@ -453,7 +453,7 @@ async function loadBackend() {
     const [latest, sum24] = await Promise.all([E.latest_file, E.sum24_file].map((f) => fetch(`${DATA_BASE}${f}`, { cache: 'no-cache' }).then((r) => r.arrayBuffer()).then((b) => new Uint16Array(b))));
     state.backend = { meta, E, latest, sum24 };
     renderSatObs();
-  } catch { /* sin backend: se usa la imagen de GIBS */ }
+  } catch { /* sin backend: se usa la imagen satelital directa */ }
 }
 function backendAt(arr, lat, lng) {
   const g = state.backend.E.grid, miss = state.backend.meta.missing;
@@ -478,28 +478,28 @@ function renderSatObs() {
     if (now !== null || d24 !== null) {
       const t = new Date(Date.parse(state.backend.E.latest_start_utc) + 30 * 60e3); // fin de la media hora
       const ago = Math.round((Date.now() - t.getTime()) / 3600e3);
-      el.innerHTML = `<span>🛰️ NASA IMERG · últimas 24 h<br><small class="dim">a las ${hh(localKey(t))} (hace ~${ago} h): ${now === null ? '—' : now < 0.1 ? 'sin lluvia' : now.toFixed(1) + ' mm/h'}</small></span><b>${d24 === null ? '—' : fmtMM(d24) + ' mm'}</b>`;
+      el.innerHTML = `<span>🛰️ Satélite · últimas 24 h<br><small class="dim">a las ${hh(localKey(t))} (hace ~${ago} h): ${now === null ? '—' : now < 0.1 ? 'sin lluvia' : now.toFixed(1) + ' mm/h'}</small></span><b>${d24 === null ? '—' : fmtMM(d24) + ' mm'}</b>`;
       return;
     }
   }
   const f = state.imergFrame || state.imerg;
-  if (state.imergErr) { el.innerHTML = '<span class="dim">Satélite NASA no disponible ahora</span>'; return; }
-  if (!f || !state.loc) { el.innerHTML = '<span class="dim">Consultando satélite NASA…</span>'; return; }
+  if (state.imergErr) { el.innerHTML = '<span class="dim">Satélite no disponible ahora</span>'; return; }
+  if (!f || !state.loc) { el.innerHTML = '<span class="dim">Consultando satélite…</span>'; return; }
   const v = valueAt(state.imerg, state.loc.lat, state.loc.lng);
   const ago = Math.round((Date.now() - state.imerg.time.getTime()) / 3600e3);
   const k = localKey(state.imerg.time);
   el.innerHTML = v === null
     ? `<span>🛰️ Capa satelital lista (${hh(k)})</span>`
-    : `<span>🛰️ Satélite NASA (${hh(k)}, hace ~${ago} h)</span><b>${v < 0.1 ? 'sin lluvia' : v.toFixed(1) + ' mm/h'}</b>`;
+    : `<span>🛰️ Satélite (${hh(k)}, hace ~${ago} h)</span><b>${v < 0.1 ? 'sin lluvia' : v.toFixed(1) + ' mm/h'}</b>`;
 }
 let obsReq = 0;
 async function renderObserved() {
   if (state.layer !== 'observed') return;
   const latest = state.imerg;
-  if (!latest) { $('time-label').textContent = 'Cargando…'; $('time-mode').textContent = 'satélite NASA GPM IMERG'; return; }
+  if (!latest) { $('time-label').textContent = 'Cargando…'; $('time-mode').textContent = 'satélite'; return; }
   const back = 24 - +$('time').value;
   const req = ++obsReq;
-  $('time-mode').textContent = 'NASA GPM IMERG · mm/h observados';
+  $('time-mode').textContent = 'satélite · mm/h observados';
   const t = new Date(latest.time.getTime() - back * 3600e3);
   $('time-label').textContent = `${dayWord(localKey(t))} ${hh(localKey(t))}`;
   let f;
@@ -551,7 +551,7 @@ async function setLayer(layer) {
   $('time').max = 24;
   $('time').value = state.slider.observed;
   globe.clearPoints();
-  if (!state.imerg && !state.imergErr) toast('Descargando lluvia satelital de la NASA…', 2500);
+  if (!state.imerg && !state.imergErr) toast('Descargando lluvia satelital…', 2500);
   if (state.imergErr) { state.imergErr = false; loadImerg(); }
   renderObserved();
 }

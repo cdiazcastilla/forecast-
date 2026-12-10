@@ -14,10 +14,12 @@ const r1 = (v) => (v == null || Number.isNaN(v) ? '?' : Math.round(v * 10) / 10)
 export function siteContext(D, ctx) {
   const L = [];
   const { loc } = ctx;
+  // (vale aunque la función del servidor aún tenga la versión anterior de las instrucciones)
+  L.push('Nota de estilo de Deepr Forecast: no nombres proveedores de datos, agencias ni modelos meteorológicos concretos; si preguntan de dónde salen los datos, di que se combinan modelos meteorológicos globales, observación satelital y mapas mundiales de suelo y relieve, con el detalle en la página «Fuentes de datos».');
   L.push(`Lugar: ${loc.name}${loc.dep ? ` (${loc.dep})` : ''} · lat ${loc.lat.toFixed(4)}, lon ${loc.lng.toFixed(4)} · fecha local ${ctx.todayKey}`);
   const c = ctx.climate;
   if (c) {
-    L.push(`Clima normal (ERA5-Land 2015–2024): temperatura media ${r1(c.temp)} °C, lluvia ${r0(c.rain)} mm/año, ${c.dryMonths} meses secos (<60 mm)`
+    L.push(`Clima normal (2015–2024): temperatura media ${r1(c.temp)} °C, lluvia ${r0(c.rain)} mm/año, ${c.dryMonths} meses secos (<60 mm)`
       + `${c.tminAbs != null ? `, mínima típica del año ${r1(c.tminAbs)} °C` : ''}${c.tmaxHot != null ? `, máxima media del mes más caluroso ${r1(c.tmaxHot)} °C` : ''}`
       + `${c.rainCV != null ? `, variabilidad de la lluvia entre años ${r0(c.rainCV * 100)} %` : ''}.`);
     if (c.monthly?.length === 12) L.push(`Lluvia normal por mes (ene→dic, mm): ${c.monthly.map((m) => r0(m.rain ?? m)).join(', ')}.`);
@@ -33,18 +35,18 @@ export function siteContext(D, ctx) {
   }
   const T = D.T;
   if (T) {
-    L.push(`Relieve (Copernicus GLO-90): ${T.form}; altitud ${r0(T.elev)} m; pendiente ${r0(T.slope)} % en el punto y ${r0(T.slopeArea)} % de media en 1 km; `
+    L.push(`Relieve (modelo de elevación ~90 m): ${T.form}; altitud ${r0(T.elev)} m; pendiente ${r0(T.slope)} % en el punto y ${r0(T.slopeArea)} % de media en 1 km; `
       + `orientación ${T.slope < 2 ? 'plano' : T.aspect}; ${r0(T.hand)} m sobre el punto más bajo en 2,5 km; desnivel en 5 km ${r0(T.relief)} m (${r0(T.minWide)}–${r0(T.maxWide)} m); `
       + `exposición a inundación ${EXPOSURE_TEXT[T.floodExposure]}.`
       + (T.refuge ? ` Zona alta más cercana: ${r1(T.refuge.km)} km al ${T.refuge.dir}, ${r0(T.refuge.dz)} m más alta.` : ''));
   } else L.push('Relieve: sin datos.');
   const S = D.S;
   if (S) {
-    L.push(`Suelo 0–30 cm (ISRIC SoilGrids, 250 m): textura ${S.texture} (arcilla ${r0(S.clay)} %, arena ${r0(S.sand)} %, limo ${r0(S.silt)} %); pH ${r1(S.ph)} (${phText(S.ph)})`
+    L.push(`Suelo 0–30 cm (mapa mundial de suelos, 250 m): textura ${S.texture} (arcilla ${r0(S.clay)} %, arena ${r0(S.sand)} %, limo ${r0(S.silt)} %); pH ${r1(S.ph)} (${phText(S.ph)})`
       + `${S.phSub != null ? `, pH a 30–100 cm ${r1(S.phSub)}` : ''}; materia orgánica ${r1(S.om)} %; CIC ${r0(S.cec)} cmol/kg; drenaje ${DRAINAGE_TEXT[S.drainage]}`
       + `${S.claySub != null ? `; arcilla a 30–100 cm ${r0(S.claySub)} %` : ''}${S.fc != null ? `; capacidad de campo ${r0(S.fc * 100)} % vol., punto de marchitez ${r0(S.wp * 100)} % vol.` : ''}.`
       + (S.wrb ? ` Tipo de suelo (WRB): ${S.wrb.name}${S.wrb.desc ? ` – ${S.wrb.desc}` : ''}.` : ''));
-  } else L.push(D.soil?.ok && D.soil.v?.none ? 'Suelo: el punto es agua, ciudad o roca en SoilGrids.' : 'Suelo: sin datos.');
+  } else L.push(D.soil?.ok && D.soil.v?.none ? 'Suelo: el punto es agua, ciudad o roca en el mapa de suelos.' : 'Suelo: sin datos.');
   if (D.water?.ok) {
     const w = D.water.v;
     L.push(`Humedad del suelo ahora (m³/m³): superficie ${r1((w.surface ?? 0) * 100) / 100}, raíces 9–27 cm ${r1((w.root ?? 0) * 100) / 100}, 27–81 cm ${r1((w.deep ?? 0) * 100) / 100}; temperatura del suelo ${r0(w.soilTemp)} °C. `
@@ -52,16 +54,16 @@ export function siteContext(D, ctx) {
   }
   if (D.deep?.ok) {
     const p = D.deep.v;
-    L.push(`Agua en el subsuelo (ERA5-Land, ${p.period}): a 1–2,5 m está ${wetnessText(p.deepRank)} (percentil ${r0(p.deepRank * 100)} frente a ${p.years} años en la misma época)`
+    L.push(`Agua en el subsuelo (${p.period}): a 1–2,5 m está ${wetnessText(p.deepRank)} (percentil ${r0(p.deepRank * 100)} frente a ${p.years} años en la misma época)`
       + `${p.midRank != null ? `; a 0,3–1 m ${wetnessText(p.midRank)}` : ''}. Indicador de recarga, no medición de un acuífero.`);
   }
   if (D.river?.ok) {
     const R = D.river.v, st = R.stats;
-    L.push(`Río más cercano (GloFAS, Copernicus): riesgo de inundación para el predio ${FARM_RISK[R.farmRisk].name}; nivel del río en 15 días: ${RIVER_LEVELS[R.riverLevel].name}`
+    L.push(`Río más cercano (modelo hidrológico global): riesgo de inundación para el predio ${FARM_RISK[R.farmRisk].name}; nivel del río en 15 días: ${RIVER_LEVELS[R.riverLevel].name}`
       + `${R.first ? ` desde ${R.first.date}` : ''}. Caudal hoy ${r0(R.now?.med ?? R.now?.q)} m³/s, normal ${r0(st.median)}, pico pronosticado ${r0(R.peak?.med)} m³/s el ${R.peak?.date ?? '?'}; `
       + `crecientes de 2/5/20 años ${r0(st.q2)}/${r0(st.q5)}/${r0(st.q20)} m³/s; máximo desde 1984 ${r0(st.record)} m³/s${st.recordDate ? ` (${st.recordDate})` : ''}.`
-      + `${R.small ? ' Es un río pequeño o quebrada: GloFAS es poco fiable aquí.' : ''}${R.rainNote ? ` ${R.rainNote}.` : ''}`);
-  } else L.push('Río: sin datos de GloFAS para este punto.');
+      + `${R.small ? ' Es un río pequeño o quebrada: el modelo hidrológico es poco fiable aquí.' : ''}${R.rainNote ? ` ${R.rainNote}.` : ''}`);
+  } else L.push('Río: sin datos del modelo hidrológico para este punto.');
   if (D.crops?.length) {
     L.push('Aptitud de cultivos (0–95 %, clima + suelo + terreno; factor que más limita):');
     L.push(D.crops.slice(0, 12).map((x) => `${x.name} ${x.score} % ${x.level.label}${x.limiting ? ` (limita: ${x.limiting.label})` : ''}`).join('; '));
@@ -121,7 +123,7 @@ export function mountChat(el, { loc, getContext, onLogin }) {
     <div class="ai-log" aria-live="polite"></div>
     <div class="ai-sug">${SUGGEST.map((s) => `<button>${esc(s)}</button>`).join('')}</div>
     <form class="ai-form"><textarea rows="2" maxlength="2000" placeholder="Escribe tu pregunta sobre esta finca…"></textarea><button class="btn" type="submit">Enviar</button></form>
-    <small class="ai-foot dim">Respuestas generadas por IA (Claude, de Anthropic) con los datos de esta página. Pueden equivocarse: confirma lo importante con un agrónomo o un veterinario.<span class="ai-left"></span></small>
+    <small class="ai-foot dim">Respuestas generadas por IA con los datos de esta página. Pueden equivocarse: confirma lo importante con un agrónomo o un veterinario.<span class="ai-left"></span></small>
   </div>`;
   const log = el.querySelector('.ai-log'), form = el.querySelector('form'), ta = form.querySelector('textarea'), btn = form.querySelector('button');
   const sug = el.querySelector('.ai-sug');

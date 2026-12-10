@@ -139,7 +139,7 @@ export async function createGlobe(el, { onPick, start = { lat: 6, lng: -72 } }) 
         .pointAltitude((d) => Math.min(0.18, 0.004 + Math.sqrt(d.v) * 0.03))
         .pointColor((d) => rainColor(d.v))
         .pointRadius(() => barRadius)
-        .pointLabel((d) => `<div class="gl-tip"><b>${d.v.toFixed(1)} mm/h</b><span>máx. en la celda ${d.max.toFixed(1)} mm/h</span><em>NASA GPM IMERG · ${d.lat.toFixed(2)}, ${d.lng.toFixed(2)}</em></div>`);
+        .pointLabel((d) => `<div class="gl-tip"><b>${d.v.toFixed(1)} mm/h</b><span>máx. en la celda ${d.max.toFixed(1)} mm/h</span><em>Satélite · ${d.lat.toFixed(2)}, ${d.lng.toFixed(2)}</em></div>`);
     },
     /** Capa de lluvia satelital como textura sobre toda la esfera (null = ocultar). */
     setRainTexture(canvas) {
