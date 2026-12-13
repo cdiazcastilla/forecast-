@@ -1,5 +1,6 @@
 // Asistente con IA dentro del «Análisis del lugar»: chat que conoce los datos del punto (clima, suelo,
 // relieve, ríos, cultivos, ganado) y responde en streaming desde la Edge Function «asistente» (Claude).
+import { droughtContext } from './drought.js';
 import { AUTH_ENABLED, currentUser, askAssistant } from '../data/auth.js';
 import { EXPOSURE_TEXT } from '../data/terrain.js';
 import { RIVER_LEVELS, FARM_RISK } from '../data/rivers.js';
@@ -74,6 +75,7 @@ export function siteContext(D, ctx) {
   }
   if (D.heat?.length) L.push(`Estrés por calor del ganado (THI máximo por día): ${D.heat.map((h) => `${h.date} ${r0(h.thiMax)} ${THI_LEVELS[h.lv].name}${h.frost ? ', helada' : ''}`).join('; ')}.`);
   if (D.pasture) L.push(`Pasto en 2 semanas: ${D.pasture.state} (balance lluvia − evaporación ${r0(D.pasture.balance)} mm). ${D.pasture.tip || ''}`);
+  if (ctx.drought) L.push(droughtContext(ctx.drought));
   if (ctx.places?.length) L.push(`Otras fincas guardadas por el usuario: ${ctx.places.map((p) => `${p.name} (${r1(p.km)} km)`).join('; ')}.`);
   return L.join('\n');
 }

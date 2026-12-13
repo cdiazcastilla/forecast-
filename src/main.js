@@ -11,6 +11,8 @@ import { latestFrame, frameAt, valueAt, cellMean } from './data/imerg.js';
 import { intensityLabel } from './ai/model.js';
 import { getSite, renderSiteCard, createAnalysis } from './ui/analysis.js';
 import { FARM_RISK } from './data/rivers.js';
+import { analyzeDrought, RISK } from './data/drought.js';
+import { droughtHTML } from './ui/drought.js';
 
 const $ = (id) => document.getElementById(id);
 const state = { loc: null, overview: null, result: null, tab: 'hourly', grid: null, gridTimes: [], t: 0, layer: 'forecast', imerg: null, imergFrame: null, imergErr: false, reqId: 0, slider: { forecast: 0, observed: 24 } };
@@ -216,9 +218,10 @@ function startSite(loc, ov, id) {
   });
 }
 $('agro-more').onclick = () => openAnalysis('cultivos');
+$('drought-more').onclick = () => openAnalysis('sequia');
 function openAnalysis(tab = 'resumen') {
   if (!state.loc || !state.site) return;
-  analysis.open({ loc: state.loc, site: state.site, climate: state.climate, hourly: state.overview?.hourly, daily: state.overview?.daily, todayKey: todayKey() }, tab);
+  analysis.open({ loc: state.loc, site: state.site, climate: state.climate, drought: state.drought, hourly: state.overview?.hourly, daily: state.overview?.daily, todayKey: todayKey() }, tab);
 }
 
 // ---------- ¿Qué sembrar aquí? ----------
@@ -227,6 +230,9 @@ async function loadAgro(loc, id) {
   $('agro-list').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
   $('agro-months').innerHTML = '';
   ['ag-piso', 'ag-alt', 'ag-temp', 'ag-rain'].forEach((k) => ($(k).textContent = '--'));
+  state.climate = null; state.sea = null; state.drought = null;
+  $('drought-badge').textContent = 'calculando…'; $('drought-badge').className = 'badge';
+  $('drought-body').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
   try {
     const c = await fetchClimate(loc.lat, loc.lng);
     if (id !== state.reqId) return;
@@ -239,6 +245,31 @@ async function loadAgro(loc, id) {
     $('agro-list').innerHTML = '<div class="empty">No se pudo obtener el clima histórico de este punto. Intenta de nuevo en un momento.</div>';
     $('season-badge').textContent = 'sin datos';
     $('season-months').innerHTML = '<div class="empty">Sin clima histórico no se puede comparar con lo normal.</div>';
+    $('drought-badge').textContent = 'sin datos';
+    $('drought-body').innerHTML = '<div class="empty">Sin clima histórico no se puede calcular el riesgo de sequía.</div>';
+  }
+}
+
+// ---------- Riesgo de sequía ----------
+// Se calcula cuando hay clima normal y pronóstico estacional (o su ausencia); usa la humedad y el tipo de suelo.
+async function updateDrought(loc, id) {
+  const c = state.climate; if (!c || !state.site) return;
+  const site = state.site;
+  const [w, s, t] = await Promise.allSettled([site.water, site.soil, site.terrain]);
+  if (id !== state.reqId) return;
+  const soil = s.status === 'fulfilled' && !s.value.none ? s.value : null;
+  const terrain = t.status === 'fulfilled' ? t.value : null;
+  const crops = rankCrops({ lat: loc.lat, alt: terrain?.elev ?? c.elevation ?? 0, temp: c.temp, rain: c.rain, dryMonths: c.dryMonths, tminAbs: c.tminAbs, tmaxHot: c.tmaxHot, rainCV: c.rainCV }, { soil, terrain });
+  try {
+    const d = analyzeDrought({ clim: c, sea: state.sea, water: w.status === 'fulfilled' ? w.value : null, soil, lat: loc.lat, crops, local: localNow() });
+    state.drought = d;
+    const lv = d.tri.lv;
+    $('drought-badge').textContent = RISK[lv].name.toLowerCase();
+    $('drought-badge').className = `badge ${['ok', 'ok', 'warn', 'bad'][lv]}`;
+    $('drought-body').innerHTML = droughtHTML(d, { maxCrops: 5 });
+  } catch (e) {
+    $('drought-badge').textContent = 'no disponible';
+    $('drought-body').innerHTML = '<div class="empty">No se pudo calcular el riesgo de sequía. Intenta más tarde.</div>';
   }
 }
 
@@ -261,6 +292,8 @@ async function loadSeasonal(loc, id, clim) {
   try {
     const sea = await fetchSeasonal(loc.lat, loc.lng);
     if (id !== state.reqId) return;
+    state.sea = sea;
+    updateDrought(loc, id);
     const months = computeOutlook(sea, clim.monthly);
     if (!months.length) throw new Error('sin meses');
     const wet = months.filter((m) => m.cat === 'wet').length, dry = months.filter((m) => m.cat === 'dry').length;
@@ -281,6 +314,7 @@ async function loadSeasonal(loc, id, clim) {
     }).join('');
   } catch {
     if (id !== state.reqId) return;
+    if (!state.sea) updateDrought(loc, id); // sin pronóstico estacional: con la lluvia normal
     $('season-badge').textContent = 'no disponible';
     $('season-months').innerHTML = '<div class="empty">El pronóstico estacional no respondió. Intenta más tarde.</div>';
   }

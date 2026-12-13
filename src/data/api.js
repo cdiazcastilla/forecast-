@@ -120,7 +120,7 @@ export function fetchReanalysis(lat, lng, start, end) {
  */
 export async function fetchClimate(lat, lng) {
   // 10 años de clima no cambian: se guarda 60 días en el navegador (es la consulta más pesada)
-  const lsKey = `deepr.clim.v1.${lat.toFixed(3)},${lng.toFixed(3)}`;
+  const lsKey = `deepr.clim.v2.${lat.toFixed(3)},${lng.toFixed(3)}`;
   const hit = lsGet(lsKey, 60 * 86400e3);
   if (hit) return hit;
   const out = await climateFromApi(lat, lng);
@@ -134,7 +134,7 @@ async function climateFromApi(lat, lng) {
   })}`, { ttl: 24 * 3600e3 });
   const D = r.daily;
   const mSum = new Array(12).fill(0), mYears = Array.from({ length: 12 }, () => new Set());
-  const mTx = new Array(12).fill(0), mTxN = new Array(12).fill(0);
+  const mTx = new Array(12).fill(0), mTxN = new Array(12).fill(0), mTn = new Array(12).fill(0), mTnN = new Array(12).fill(0);
   const yRain = new Map(), yMin = new Map();
   let tSum = 0, tN = 0;
   D.time.forEach((t, i) => {
@@ -144,6 +144,7 @@ async function climateFromApi(lat, lng) {
     if (D.temperature_2m_mean[i] !== null) { tSum += D.temperature_2m_mean[i]; tN++; }
     const tx = D.temperature_2m_max?.[i], tn = D.temperature_2m_min?.[i];
     if (tx != null) { mTx[m] += tx; mTxN[m]++; }
+    if (tn != null) { mTn[m] += tn; mTnN[m]++; }
     if (tn != null) yMin.set(y, Math.min(yMin.get(y) ?? 99, tn));
   });
   const monthly = mSum.map((s, m) => s / Math.max(1, mYears[m].size));
@@ -160,6 +161,9 @@ async function climateFromApi(lat, lng) {
     // variabilidad de la lluvia entre años (coeficiente de variación)
     rainCV: years.length >= 5 && yrMean > 0 ? Math.sqrt(avg(years.map((v) => (v - yrMean) ** 2))) / yrMean : null,
     yearlyRain: [...yRain.entries()].map(([y, v]) => ({ y, v })),
+    // máximas y mínimas medias de cada mes (para estimar la evaporación mensual)
+    monthlyTmax: mTx.map((s, m) => (mTxN[m] ? s / mTxN[m] : null)),
+    monthlyTmin: mTn.map((s, m) => (mTnN[m] ? s / mTnN[m] : null)),
   };
 }
 

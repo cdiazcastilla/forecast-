@@ -6,6 +6,7 @@ import { fetchSoilProfile, fetchSoilWater, fetchDeepWater, DRAINAGE_TEXT, phText
 import { rankCrops } from '../data/crops.js';
 import { rankForages, heatStress, pastureOutlook, transhumance, THI_LEVELS } from '../data/livestock.js';
 import { siteContext, mountChat } from './assistant.js';
+import { droughtHTML } from './drought.js';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n0 = (v) => Math.round(v).toLocaleString('es');
@@ -79,10 +80,10 @@ function riverChart(days, st) {
 // ---------- modal ----------
 const TABS = [
   ['resumen', '📋 Resumen'], ['rios', '🌊 Ríos e inundación'], ['terreno', '⛰️ Terreno'],
-  ['suelo', '🟤 Suelo y subsuelo'], ['cultivos', '🌱 Cultivos'], ['ganado', '🐄 Ganadería'], ['asistente', '🤖 Asistente IA'],
+  ['suelo', '🟤 Suelo y subsuelo'], ['cultivos', '🌱 Cultivos'], ['sequia', '☀️ Sequía'], ['ganado', '🐄 Ganadería'], ['asistente', '🤖 Asistente IA'],
 ];
 const QUESTIONS = [
-  ['cultivos', '🌱 ¿Qué puedo sembrar aquí?'], ['ganado', '🐄 Tengo ganado: ¿cómo están mis tierras?'],
+  ['cultivos', '🌱 ¿Qué puedo sembrar aquí?'], ['sequia', '☀️ ¿Viene sequía? ¿Cuándo sembrar?'], ['ganado', '🐄 Tengo ganado: ¿cómo están mis tierras?'],
   ['rios', '🌊 ¿Se puede desbordar el río?'], ['suelo', '💧 ¿Hay agua en el subsuelo?'], ['terreno', '⛰️ ¿Es tierra alta o baja?'],
   ['asistente', '🤖 Pregúntale a la IA'],
 ];
@@ -171,6 +172,7 @@ export function createAnalysis({ listPlaces, onGo, onLogin }) {
   const fail = (what, r) => `<div class="empty">No se pudo obtener ${what}${r?.e?.message ? ` (${esc(r.e.message)})` : ''}. Intenta de nuevo en un momento.</div>`;
   const VIEWS = {
     asistente: () => '<div id="an-ai"></div>',
+    sequia: () => (ctx.drought ? droughtHTML(ctx.drought, { full: true }) : `<div class="empty">${ctx.climate ? 'Calculando el riesgo de sequía… vuelve a abrir esta pestaña en unos segundos.' : 'Cargando el clima del lugar…'}</div>`),
     resumen(D) {
       const recs = recommendations(D);
       const card = (t, icon, title, val, sub, cls = '') => `<button class="an-card" data-goto="${t}" data-cls="${cls}"><span class="an-ci">${icon}</span><div><small>${title}</small><b>${val}</b><span class="dim">${sub}</span></div></button>`;
