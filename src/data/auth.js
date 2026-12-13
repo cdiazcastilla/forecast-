@@ -273,3 +273,30 @@ export async function askAssistant({ messages, context, onText, signal }) {
   }
   return { left };
 }
+
+// ---------- Simulador de mejoras con fotos (Supabase Edge Function «simulador») ----------
+/**
+ * body = { action: 'analizar', image, context } | { action: 'simular', image, change, wide }
+ * image: JPEG en base64 (sin el prefijo data:). Las fotos no se guardan en ningún lado.
+ */
+export async function callSimulator(body, { signal } = {}) {
+  const c = await client();
+  if (!c) throw new Error('El simulador necesita las cuentas de usuario activadas.');
+  const { data } = await c.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error('Inicia sesión para usar el simulador.');
+  let r;
+  try {
+    r = await fetch(`${URL_}/functions/v1/${import.meta.env.VITE_SIM_FUNCTION || 'simulador'}`, {
+      method: 'POST', signal,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, apikey: KEY },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    if (e.name === 'AbortError') throw e;
+    throw new Error('No hay conexión con el simulador. Revisa tu internet.');
+  }
+  const b = await r.json().catch(() => null);
+  if (!r.ok || !b) throw new Error(b?.error || (r.status === 404 ? 'El simulador aún no está publicado.' : `El simulador no respondió (HTTP ${r.status}).`));
+  return b;
+}
